@@ -41,6 +41,24 @@ def main() -> None:
         "--test-every", str(args.test_every),
     ]
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": args.device}
+    # gsplat JIT-compiles its CUDA kernel at first use. On a conda CUDA toolchain the
+    # headers live under targets/<arch>/include, which gsplat's build does NOT add, so
+    # the compile fails with "cuda_runtime.h: No such file". Expose it via CPATH and set
+    # CUDA_HOME for torch's build machinery.
+    conda = os.environ.get("CONDA_PREFIX")
+    if conda:
+        env.setdefault("CUDA_HOME", conda)
+        inc = str(Path(conda) / "targets" / "x86_64-linux" / "include")
+        env["CPATH"] = inc + (os.pathsep + env["CPATH"] if env.get("CPATH") else "")
+    # Restrict the CUDA build to the target GPU's arch: ~10x faster than compiling for
+    # every arch, and avoids arches this toolchain mishandles. Auto-detect unless set.
+    if "TORCH_CUDA_ARCH_LIST" not in env:
+        try:
+            import torch
+            maj, minr = torch.cuda.get_device_capability(int(args.device))
+            env["TORCH_CUDA_ARCH_LIST"] = f"{maj}.{minr}"
+        except Exception:
+            pass
     print("Running:", " ".join(cmd), "with CUDA_VISIBLE_DEVICES=" + args.device)
     subprocess.run(cmd, check=True, env=env)
 

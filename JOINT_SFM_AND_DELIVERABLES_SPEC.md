@@ -57,8 +57,8 @@ not worse than tuned-COLMAP's by > 0.5 dB. Tie → prefer tuned COLMAP (more sta
 
 | Topic | Decision |
 |---|---|
-| SfM variants | Baseline (existing, untouched) vs. tuned COLMAP incremental vs. GLOMAP, sharing one feature-extraction + exhaustive-matching database |
-| Frames | Keep the existing 250 frames and arm masks |
+| SfM variants | Baseline (existing, untouched) + a 2×2: {sequential + loop detection, exhaustive} matching × {COLMAP incremental @ 8° init angle, GLOMAP}, all on one shared feature extraction. Tests the June hypothesis that exhaustive failed from repetitive-texture false matches vs. the 16° init-angle failure |
+| Frames | Keep the existing 250 frames and arm masks (denser sampling shrinks baseline further; only densify a specific short episode if it fails in every variant) |
 | Goblet | Compare three: gsplat arm-only mask, gsplat arm + moved-goblet mask, wild-gaussians (no masks) |
 | "Moved goblet" | **Manual** ranges in extracted frame numbers, written by Danny |
 | Trainer | Copy `simple_trainer.py` into the repo with a minimal, marked patch (loss masks + held-out list) |

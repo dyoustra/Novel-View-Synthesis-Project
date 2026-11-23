@@ -16,3 +16,4 @@ masks_arm_goblet/
 
 # Report figures are curated and committed despite the *.png rule above
 !report/figures/*.png
+logs/

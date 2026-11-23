@@ -26,3 +26,9 @@ def test_parse_scene_cuts_reads_showinfo_pts_times():
         "[Parsed_showinfo_1 @ 0x1] n:   1 pts:  2104 pts_time:70.135026 duration: 1\n"
     )
     assert parse_scene_cuts(log) == [36.133984, 70.135026]
+
+
+def test_coverage_by_episode_counts_registered_per_episode():
+    from nvs.episodes import coverage_by_episode
+    episode_of = {0: 0, 1: 0, 2: 1, 3: 1, 4: 2}
+    assert coverage_by_episode({0, 2, 3}, episode_of) == {0: (1, 2), 1: (2, 2), 2: (0, 1)}

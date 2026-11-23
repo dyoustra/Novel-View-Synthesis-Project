@@ -33,3 +33,38 @@ def lpips_fn(device: str = "cuda"):
             return float(net(to_t(a), to_t(b)).item())
 
     return _score
+
+
+# --- Masked variants: score only pixels where `keep` is True (e.g. outside the arm mask).
+# The GT frames contain the arm; a model that correctly leaves it out shouldn't be
+# penalized for it.
+
+def psnr_masked(a: np.ndarray, b: np.ndarray, keep: np.ndarray) -> float:
+    """PSNR over kept pixels. a, b: [H, W, C] in [0, 1]; keep: [H, W] bool."""
+    mse = float(np.mean((a[keep] - b[keep]) ** 2))
+    if mse == 0:
+        return float("inf")
+    return float(10.0 * np.log10(1.0 / mse))
+
+
+def ssim_masked(a: np.ndarray, b: np.ndarray, keep: np.ndarray) -> float:
+    """Mean of the per-pixel SSIM map over kept pixels."""
+    _, smap = structural_similarity(a, b, channel_axis=-1, data_range=1.0, full=True)
+    return float(smap[keep].mean())
+
+
+def lpips_map_fn(device: str = "cuda"):
+    """Return (a, b) -> [H, W] per-pixel LPIPS(AlexNet) map; mean over all pixels equals
+    standard LPIPS, mean over kept pixels gives the masked score."""
+    import lpips as _lpips
+    import torch
+
+    net = _lpips.LPIPS(net="alex", spatial=True, verbose=False).to(device).eval()
+
+    def _map(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        def to_t(x):
+            return (torch.from_numpy(x).permute(2, 0, 1).unsqueeze(0).float() * 2 - 1).to(device)
+        with torch.no_grad():
+            return net(to_t(a), to_t(b))[0, 0].cpu().numpy()
+
+    return _map

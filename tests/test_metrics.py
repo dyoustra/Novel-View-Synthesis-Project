@@ -16,3 +16,25 @@ def test_psnr_decreases_with_noise():
 def test_ssim_identical_is_one():
     img = np.random.rand(64, 64, 3).astype(np.float32)
     assert abs(ssim(img, img) - 1.0) < 1e-6
+
+
+def test_psnr_masked_ignores_masked_out_errors():
+    from nvs.metrics import psnr_masked
+    gt = np.full((8, 8, 3), 0.5)
+    pred = gt.copy()
+    pred[:4] = 0.0  # big error in the top half...
+    keep = np.ones((8, 8), bool)
+    keep[:4] = False  # ...which is masked out
+    pred[4:] += 0.01
+    assert abs(psnr_masked(gt, pred, keep) - 40.0) < 1e-6
+
+
+def test_ssim_masked_is_one_where_kept_pixels_match():
+    from nvs.metrics import ssim_masked
+    rng = np.random.default_rng(0)
+    gt = rng.random((32, 32, 3))
+    pred = gt.copy()
+    pred[:, :8] = 0.0  # corrupt a left strip
+    keep = np.zeros((32, 32), bool)
+    keep[:, 20:] = True  # keep only pixels far from the strip (SSIM window is 7)
+    assert ssim_masked(gt, pred, keep) > 0.999

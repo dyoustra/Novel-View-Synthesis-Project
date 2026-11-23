@@ -182,6 +182,11 @@ source of small goblet artifacts.
 
 ## 7. Phase 3 — Trainer patch
 
+**Status (2026-11-22): ✅ done** — `scripts/gsplat_trainer.py` (`NVSDataset`, masked pixels
+take GT values via `torch.where`), `04_train_gsplat.py --masks --heldout` (viewer disabled
+by default). Smoke-tested 500 steps; undistorted masks verified to align with undistorted
+frames (overlay of frames 83, 92).
+
 `scripts/gsplat_trainer.py` = copy of `third_party/gsplat/examples/simple_trainer.py`
 (gsplat 1.5.3) with a header comment naming the source version, and changes fenced by
 `# --- NVS PATCH ---` comments:
@@ -200,6 +205,14 @@ Poses for held-out frames still come from SfM on all frames (standard practice; 
 the report).
 
 ## 8. Phase 4 — Held-out set + training matrix
+
+**Status (2026-11-22):** `nvs/selection.py` + `scripts/09_select_frames.py` → 31 held-out
+frames (≥1 per episode, never an episode's first frame; 17 inside the June baseline's
+coverage) and 25 refs (2–5 per episode). Training matrix running (baseline, c4_incremental,
+c4_global, c4_global_vgc). ⚠️ `global_vgc` has one mislocalized camera (frame 154 at 43×
+vs. median 1.8 from center), inflating gsplat's scene scale to 43 (others ≈ 5) — despite
+the lowest reprojection error (0.62 px). Global mapper is also non-deterministic across
+runs (scene scale 17.9 → 43 between runs).
 
 **Held-out list** `scripts/09_select_frames.py` → `data/heldout.txt` and `data/refs.txt`:
 - Held-out: frames registered by all three COLMAP 4 models (currently all 250), ~1 in 8,
@@ -226,6 +239,11 @@ NerfBaselines takes a custom train/test split for a COLMAP dataset (likely
 `train_list.txt` / `test_list.txt` in the data dir) — must match `data/heldout.txt`.
 
 ## 9. Phase 5 — Evaluation + grids
+
+**Status (2026-11-22):** `05_eval_heldout.py` (uses the trainer's `NVSDataset`; masked +
+full metrics; saves render/gt/mask PNGs) and `08_make_grids.py` (sheets + `heldout_table.csv`
+with own-subset and common-subset means) written and smoke-tested; queued to run after
+training.
 
 **`scripts/05_eval_heldout.py` (rewrite):**
 - Load cameras via the gsplat Parser with the *same* settings as training

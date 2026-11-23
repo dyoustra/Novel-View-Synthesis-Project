@@ -1,8 +1,10 @@
 """Stage 04 (Method C): train gsplat on the masked COLMAP dataset.
 
 Usage:
-  python scripts/04_train_gsplat.py --data colmap --out outputs/gsplat \
-      --trainer third_party/gsplat/examples/simple_trainer.py --device 0 --max-steps 30000
+  python scripts/04_train_gsplat.py --data sfm/c4/global_vgc --out outputs/gs-arm@c4_global_vgc \
+      --masks masks --heldout data/heldout.txt --device 0
+Defaults to the patched trainer (scripts/gsplat_trainer.py). Without --heldout it falls
+back to gsplat's every-Nth split (--test-every).
 """
 from __future__ import annotations
 
@@ -21,8 +23,12 @@ def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--data", default="colmap")
     p.add_argument("--out", default="outputs/gsplat")
-    p.add_argument("--trainer", required=True,
-                   help="path to gsplat examples/simple_trainer.py")
+    p.add_argument("--trainer", default=str(Path(__file__).with_name("gsplat_trainer.py")),
+                   help="trainer script; the stock simple_trainer.py lacks --masks/--heldout")
+    p.add_argument("--masks", help="dir of loss masks named like the images (white = keep)")
+    p.add_argument("--heldout", help="file of image names to hold out (one per line)")
+    p.add_argument("--viewer", action="store_true",
+                   help="keep gsplat's web viewer running after training (blocks exit)")
     p.add_argument("--device", default="0")
     p.add_argument("--max-steps", type=int, default=30000)
     p.add_argument("--data-factor", type=int, default=1)
@@ -40,6 +46,12 @@ def main() -> None:
         "--max_steps", str(args.max_steps),
         "--test-every", str(args.test_every),
     ]
+    if args.masks:
+        cmd += ["--loss-mask-dir", args.masks]
+    if args.heldout:
+        cmd += ["--heldout-list", args.heldout]
+    if not args.viewer:
+        cmd += ["--disable-viewer"]
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": args.device}
     # gsplat JIT-compiles its CUDA kernel at first use. On a conda CUDA toolchain the
     # headers live under targets/<arch>/include, which gsplat's build does NOT add, so

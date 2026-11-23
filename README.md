@@ -35,6 +35,12 @@ four to a known-good set: driver ≥ 13.0, torch `cu130`, nvcc 13.0, GCC 13.
 3. **COLMAP:** easiest inside the env via `conda install -c conda-forge colmap`
    (request a `*cuda*` build for GPU SIFT, optional). Fedora's `dnf install colmap`
    also works but is typically CPU-only — fine for this dataset (~250 frames @ 480p).
+3b. **COLMAP 4 env (SfM used for the final model):** COLMAP 4.2.1 registers all 250
+   frames with consistent intrinsics, where 3.11 fragmented. Keep it separate so the
+   `nvs` env's 3.11 stays reproducible for the June baseline:
+   ```bash
+   conda create -n colmap4 -c conda-forge "colmap=4.2.1=cpu*"
+   ```
 4. **`./setup.sh`** (run inside the activated `nvs` env) — clones SAM2 and ZeroNVS
    at pinned SHAs + weights; `pip install`s the gsplat wheel; and clones the gsplat
    repo at the matching tag for its `examples/simple_trainer.py` (the wheel ships
@@ -66,8 +72,18 @@ python scripts/02_make_masks.py --frames data/frames --out masks \
     --cfg sam2_hiera_l.yaml --seed-frame 85 \
     --points 12,270 50,230 100,160 171,153 195,196 212,191 222,182 229,236 263,330 324,281 --labels 1 1 1 1 1 1 1 1 1 1
 
-# 03 — COLMAP SfM (poses + sparse cloud), uses masks as feature masks
+# 01b — map frames to source timestamps + episodes (the video is 9 spliced episodes)
+python scripts/01b_frame_manifest.py --video input/nvs_example_input_video.mp4 \
+    --frames data/frames --out data/frames_manifest.csv
+
+# 03 — June baseline SfM (COLMAP 3.11, sequential; ~140/250 registered), `nvs` env
 scripts/03_run_colmap.sh data/frames masks colmap
+
+# 03a — final SfM (COLMAP 4.2.1, exhaustive; incremental + global mappers), `colmap4` env
+conda activate colmap4
+scripts/03a_sfm_experiment.sh data/frames masks sfm/c4
+python scripts/03c_sfm_stats.py --sfm sfm/c4 --out outputs/sfm_stats.csv
+conda activate nvs
 
 # 04 — train both methods (sequential on one GPU)
 python scripts/04_train_gsplat.py --data colmap --out outputs/gsplat \

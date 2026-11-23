@@ -32,8 +32,16 @@ extract_features() {
     --image_path "$frames" \
     --ImageReader.single_camera 1 \
     --ImageReader.camera_model OPENCV \
-    --SiftExtraction.use_gpu 0 \
+    "$(gpu_off_flag feature_extractor)" 0 \
     "${mask_arg[@]}"
+}
+
+# gpu_off_flag COMMAND -> the option that disables GPU for that COLMAP command.
+# COLMAP 4.x renamed SiftExtraction/SiftMatching.use_gpu to
+# FeatureExtraction/FeatureMatching.use_gpu; ask the installed binary which it has.
+gpu_off_flag() {
+  local cmd="$1"
+  colmap "$cmd" -h 2>&1 | grep -oE -- '--(Feature|Sift)(Extraction|Matching)\.use_gpu' | head -1
 }
 
 # finalize_model WORK FRAMES

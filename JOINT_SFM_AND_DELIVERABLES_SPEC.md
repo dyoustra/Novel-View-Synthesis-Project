@@ -15,7 +15,7 @@ This spec supersedes parts of `docs/superpowers/specs/2026-06-14-novel-view-synt
 
 1. **The input video is a montage of ~9 robot episodes** joined by hard cuts (ffmpeg scene
    cuts at ≈ 36.1, 70.1, 86.4, 96.9, 106.0, 128.5, 136.3, 151.9 s). Each episode starts
-   from a similar far view of the table, approaches it, and grasps the goblet. The camera
+   from a similar far view of the table, approaches it, and reaches for the goblet. The camera
    is on the robot body/head (it sees the whole arm), not the wrist.
 2. **COLMAP split at the cuts.** Sequential matching can't link across a cut, and within an
    episode the camera mostly moves straight toward a near-planar table, so most neighbor
@@ -43,8 +43,8 @@ This spec supersedes parts of `docs/superpowers/specs/2026-06-14-novel-view-synt
 
 | Goal | Done when |
 |---|---|
-| SfM experiment | Table comparing baseline / tuned COLMAP / GLOMAP: frames registered in largest model, #models, per-episode coverage, mean reprojection error, plus downstream masked metrics |
-| Masking experiment | Masked held-out metrics + visual grids for gsplat (arm mask), gsplat (arm + moved-goblet mask), wild-gaussians (no masks) |
+| SfM experiment | Table comparing the June baseline, the 3.11 2×2 + diagnostics, and the three COLMAP 4.2.1 mappers: frames registered in largest model, #models, per-episode coverage, reprojection error, intrinsics, plus downstream masked metrics |
+| Masking experiment | Masked held-out metrics + visual grids for gsplat (arm masks in the loss) vs. wild-gaussians (no masks, arm handled as transient) |
 | Deliverable | 25 references × 4 novel views from the best gsplat variant and wild-gaussians (all variants rendered for exploration) |
 | Report | LaTeX PDF covering (a) approach, (b) results on 25 refs × 4, (c) failure cases, (d) limitations & fixes |
 | Exit | Repo pushed, PDF linked, email sent |
@@ -57,13 +57,13 @@ not worse than tuned-COLMAP's by > 0.5 dB. Tie → prefer tuned COLMAP (more sta
 
 | Topic | Decision |
 |---|---|
-| SfM variants | Baseline (existing, untouched) + a 2×2: {sequential + loop detection, exhaustive} matching × {COLMAP incremental @ 8° init angle, GLOMAP}, all on one shared feature extraction. Tests the June hypothesis that exhaustive failed from repetitive-texture false matches vs. the 16° init-angle failure |
+| SfM variants | Baseline (existing, untouched) + a 2×2: {sequential + loop detection, exhaustive} matching × {COLMAP incremental (default 16° init angle), GLOMAP}, all on one shared feature extraction. Tests the June hypothesis that exhaustive failed from repetitive-texture false matches vs. the 16° init-angle failure. **Outcome:** superseded by COLMAP 4.2.1 exhaustive + {incremental, global, calibrated global} (see Phase 1 results) |
 | Frames | Keep the existing 250 frames and arm masks (denser sampling shrinks baseline further; only densify a specific short episode if it fails in every variant) |
-| Goblet | Compare three: gsplat arm-only mask, gsplat arm + moved-goblet mask, wild-gaussians (no masks) |
-| "Moved goblet" | **Manual** ranges in extracted frame numbers, written by Danny |
+| Goblet | **Static — never masked.** Danny watched the video: the gripper reaches for it and at most nudges it slightly; it never actually moves. The bottle never moves either: **the arm is the only moving object** |
+| Masking comparison | gsplat with arm masks vs. wild-gaussians with no masks |
 | Trainer | Copy `simple_trainer.py` into the repo with a minimal, marked patch (loss masks + held-out list) |
-| Held-out set | Shared list chosen from frames registered by **both** tuned COLMAP and GLOMAP, stratified across episodes; baseline evaluated on the subset inside 108–249 |
-| Metrics | PSNR / SSIM / LPIPS computed only on pixels outside (arm ∪ moved-goblet) |
+| Held-out set | Shared list chosen from frames registered by every COLMAP 4 candidate, stratified across episodes; baseline evaluated on the subset inside 108–249 |
+| Metrics | PSNR / SSIM / LPIPS computed only on pixels outside the arm mask |
 | wild-gaussians eval | NerfBaselines' standard protocol (test-time appearance-code fit); noted in report |
 | Visuals | PNG grids |
 | Novel views | 2 small + 2 large nudges per reference, re-aimed at a look-at point; offset function written by Danny |
@@ -82,12 +82,15 @@ not worse than tuned-COLMAP's by > 0.5 dB. Tie → prefer tuned COLMAP (more sta
   ✅ Done: all 250 frames matched exactly. Episodes (extracted frame ranges):
   0: 0–36, 1: 37–70, 2: 71–86, 3: 87–96, 4: 97–105, 5: 106–128, 6: 129–135,
   7: 136–151, 8: 152–249. Episodes 0–1 = the never-registered frames; 2–4 = `sparse/2`;
-  5–8 = `sparse/0`. Cuts at 86.4 s / 96.9 s may be fast motion rather than true cuts
-  (episodes 2–4 registered together) — check while marking goblet ranges.
+  5–8 = `sparse/0`. All 8 cuts confirmed as hard cuts by watching the video (9 episodes).
+  Episodes 2–4 still registered together: sequential matching compares each frame with
+  its next ~10, and episodes 3–4 are only 9–10 frames long, so that window reaches across
+  the cuts to views that overlap. Evidence that cross-episode matching works when views
+  overlap.
 - ✅ Fix README checkpoint name (`ckpt_29999_rank0.pt`).
 - ✅ Move the untracked `*_run.txt` logs into `docs/run-logs/` and commit (they document
   the COLMAP/gsplat debugging story for the report).
-- ✅ `.gitignore`: ignore `sfm/`, `masks_goblet/`, `masks_arm_goblet/`; un-ignore
+- ✅ `.gitignore`: ignore `sfm/`, `logs/`; un-ignore
   `report/figures/*.png` (the global `*.png` rule would otherwise swallow them).
 - Wire `nvs.validation.require_registration_rate` into the SfM stats step (report the
   rate; don't hard-fail the experiment).
@@ -96,49 +99,86 @@ not worse than tuned-COLMAP's by > 0.5 dB. Tie → prefer tuned COLMAP (more sta
 
 Layout (each a gsplat-compatible dataset dir with `images/` symlink + `sparse/0`):
 ```
-sfm/baseline/       -> symlink to existing colmap/ (never modified)
-sfm/shared.db       features + exhaustive matches (shared by both new variants)
-sfm/colmap_tuned/
-sfm/glomap/
+sfm/c4/baseline/      -> symlink to existing colmap/ (never modified)
+sfm/c4/features.db    features + exhaustive matches (shared)
+sfm/c4/incremental/   sfm/c4/global/   sfm/c4/global_vgc/
+sfm/<3.11 runs>, sfm/diag/   historical 2×2 + one-variable diagnostics
 ```
+Final script: `scripts/03a_sfm_experiment.sh` (COLMAP 4.x only).
 
 **Shared front-end:** same CPU SIFT settings and arm masks as stage 03, then
 `exhaustive_matcher` (250 frames ≈ 31k pairs). Keep feature settings unchanged so the
 experiment isolates matching + mapping.
 
-**Tuned COLMAP:** `colmap mapper` on a copy of `shared.db` with
-`--Mapper.init_min_tri_angle 8` (retry at 4 if it still fragments). Extend
-`scripts/03_run_colmap.sh` with `--matcher {sequential,exhaustive}` and
-`--init-min-tri-angle N`; defaults reproduce the current baseline.
+*(Original plan: tuned COLMAP 3.11 incremental at 8° + standalone GLOMAP in a `glomap`
+env. Both failed for the reasons in the results below; superseded by COLMAP 4.2.1.)*
 
-**GLOMAP:** install into a **separate** conda env (`glomap`, conda-forge) so the `nvs`
-env's COLMAP 3.11.1 is untouched. `glomap mapper --database_path ... --image_path ...
---output_path sfm/glomap/sparse`. New `scripts/03b_run_glomap.sh`.
-
-**Both:** promote largest model to `sparse/0` (existing logic), convert to TXT.
+**Mappers (COLMAP 4.2.1, `colmap4` env):** incremental (default settings), `global_mapper`,
+and `view_graph_calibrator` + `global_mapper`, each on its own DB copy, in parallel.
+Largest model promoted to `sparse/0`, converted to TXT (`lib_sfm.sh: finalize_model`).
 
 **Stats** `scripts/03c_sfm_stats.py` → `outputs/sfm_stats.csv` + printed table: registered
 frames (largest model and total), #models, frames registered per episode, mean
 reprojection error and mean track length (from `colmap model_analyzer`), registration rate.
 
+**Results (2026-11-22):**
+
+| Run | Registered (largest model) | Notes |
+|---|---|---|
+| baseline (June DB, default mapper) | 140 (rerun: 141) | reproducible |
+| baseline DB, init angle 8° | 2 | lower angle → weak initial pair, nothing else registers |
+| baseline DB, init_max_forward_motion 0.995 | 141 | forward-motion filter is not the bottleneck |
+| seq_loop + COLMAP @ 8° | 13 | |
+| seq_loop + COLMAP @ 16° | 6 | more loop pairs than the June DB (2257 vs 1425) → different initial pair → worse |
+| **exhaustive + COLMAP @ 16°** | **250 / 250, one model** | 3478 points, reproj 0.91 px, track length 18.9 |
+| exhaustive + COLMAP @ 8° | 2 | |
+| seq_loop / exhaustive + GLOMAP 1.2 (standalone) | crash | on a 3.11 DB: 0 pairs in rotation averaging, "362 / 250 images in connected component" (ID mismatch); on a 4.2.1 DB: "SQL logic error". Needs a DB from exactly its bundled COLMAP version — abandoned in favor of COLMAP 4's built-in `global_mapper` |
+| **COLMAP 4.2.1 exhaustive + incremental** | **250** | reproj 0.75 px |
+| **COLMAP 4.2.1 exhaustive + `global_mapper`** | **250** | reproj 0.73 px; warns it lacks focal-length priors |
+| **COLMAP 4.2.1 exhaustive + `view_graph_calibrator` + `global_mapper`** | **250** | reproj 0.63 px |
+
+Estimated intrinsics (OPENCV model, 480×480):
+
+| Model | fx | fy | k1 |
+|---|---|---|---|
+| June baseline (3.11, sequential) | 352.7 | 308.3 | −0.158 |
+| 3.11 exhaustive incremental | 714.1 | 524.7 | 0.211 |
+| 4.2.1 incremental | 517.7 | 514.1 | 0.017 |
+| 4.2.1 global | 516.4 | 512.2 | 0.016 |
+| 4.2.1 global + calibrator | 516.2 | 519.4 | 0.038 |
+
+COLMAP 4 runs agree on fx≈fy≈516 px (≈50° FOV) via three different mappers; the 3.11
+models' focal lengths are inconsistent. Same features in both versions (mean 549/frame);
+4.2.1's verification keeps 13,657 vs 12,039 pairs, and 5,134 vs 4,490 with full 3D
+(UNCALIBRATED) geometry — the pairs that constrain focal length. Wrong focal length
+distorts depth, which matters most for extrapolated novel views.
+
+**Decision:** COLMAP 4.2.1 (`colmap4` env) for SfM going forward; 3.11 runs are the
+"before" story. Downstream gsplat picks among the three 4.2.1 models.
+
+Sanity check (stock gsplat, no masks, every-8th split) on the 3.11 exhaustive model:
+PSNR 19.35 / SSIM 0.847 / LPIPS 0.247 over 32 held-out frames. Episodes 0–1 (never
+registered before) reach 22.8–28.2 dB; first frame of each episode (far views) 11.9–13.4 dB
+with floaters but correct layout → coverage problem, not pose error. Episodes 2–4 low
+mainly due to the arm in GT.
+
+Takeaways: (1) the June conclusion that exhaustive matching fails from repetitive-texture
+false matches is **not supported** — at default settings it registers everything; the June
+failure most likely came from stale matches in a reused DB (the revert commit added
+"clean DB per run"). (2) Incremental SfM is very sensitive to which initial pair it picks;
+the 16° gate protects it. (3) Pose correctness of the 250-frame model is being checked
+downstream with a gsplat sanity run.
+
 **Note for report:** baseline differs from tuned COLMAP in both matcher and init angle —
-it's a before/after, not a single-variable ablation. Tuned COLMAP vs. GLOMAP *is*
+it's a before/after, not a single-variable ablation. The three COLMAP 4 mappers *are*
 single-variable (same database).
 
-## 6. Phase 2 — Moved-goblet masks
+## 6. Phase 2 — Moved-goblet masks (DROPPED)
 
-1. Danny flips through `data/frames/` and writes `data/goblet_moved.csv`:
-   `start_frame,end_frame,seed_frame,points` — ranges where the goblet is off its rest
-   spot (grasped, lifted, or set down elsewhere), plus one seed frame + click points per
-   range.
-2. `scripts/02b_goblet_masks.py`: run SAM2 (bidirectional, as in stage 02) **within each
-   range only**, seeded from that range's clicks. Output goblet masks.
-3. Union with arm masks → `masks_arm_goblet/` (same convention as `masks/`: white = keep,
-   black = ignore). Arm-only masks stay in `masks/`.
-4. Spot-check overlays for every range (reuse the overlay snippet from the review).
-
-The goblet is still trained from every frame where it's at rest, so masking it in moved
-frames does not remove it from the scene.
+Dropped 2026-11-22: watching the full video showed the goblet never moves (the
+gripper reaches for it and at most nudges it). The arm masks from stage 02 are the
+only masks. The report should still mention the near-contact frames as a potential
+source of small goblet artifacts.
 
 ## 7. Phase 3 — Trainer patch
 
@@ -162,8 +202,8 @@ the report).
 ## 8. Phase 4 — Held-out set + training matrix
 
 **Held-out list** `scripts/09_select_frames.py` → `data/heldout.txt` and `data/refs.txt`:
-- Held-out: frames registered by both tuned COLMAP and GLOMAP, ~1 in 8, **stratified per
-  episode** (≥ 1 per episode that registered).
+- Held-out: frames registered by all three COLMAP 4 models (currently all 250), ~1 in 8,
+  **stratified per episode** (≥ 1 per episode that registered).
 - References: 25 registered, non-held-out frames, ~2–3 per episode, evenly spaced within
   each episode.
 
@@ -172,13 +212,14 @@ the report).
 | Run | SfM | Masks | Purpose |
 |---|---|---|---|
 | `gs-arm@baseline` | baseline | arm | SfM comparison (subset eval) |
-| `gs-arm@colmap_tuned` | colmap_tuned | arm | SfM comparison |
-| `gs-arm@glomap` | glomap | arm | SfM comparison |
-| `gs-armgoblet@<winner>` | winner | arm + goblet | goblet comparison |
-| `wildgs@<winner>` | winner | none | goblet comparison |
+| `gs-arm@c4_incremental` | sfm/c4/incremental | arm | SfM comparison |
+| `gs-arm@c4_global` | sfm/c4/global | arm | SfM comparison |
+| `gs-arm@c4_global_vgc` | sfm/c4/global_vgc | arm | SfM comparison |
+| `wildgs@<winner>` | winner | none | masking comparison |
 | `gs-nomask@baseline` | baseline | none | existing July run (every-8th split; reference only, not in the shared table) |
 
-`gs-arm@<winner>` serves as the arm-only goblet variant. Outputs: `outputs/<run>/`.
+`gs-arm@<winner>` is the masked side of the masking comparison. SfM variants that
+produce no usable model are skipped. Outputs: `outputs/<run>/`.
 
 **wild-gaussians:** via NerfBaselines (`nb` env, `--backend conda`). TODO(verify): how
 NerfBaselines takes a custom train/test split for a COLMAP dataset (likely
@@ -190,7 +231,7 @@ NerfBaselines takes a custom train/test split for a COLMAP dataset (likely
 - Load cameras via the gsplat Parser with the *same* settings as training
   (`normalize=True`, undistortion), so poses, K, image size, and GT are in the training
   frame. Remove the raw-COLMAP path.
-- Eval mask = arm ∪ moved-goblet, undistorted like the GT.
+- Eval mask = arm, undistorted like the GT.
 - PSNR from MSE over unmasked pixels; SSIM and LPIPS from their spatial maps
   (`lpips(..., spatial=True)`) averaged over unmasked pixels. Also report unmasked
   full-image metrics for comparison with the July numbers.
@@ -228,14 +269,14 @@ look-at computation (pure logic, no GPU).
 
 1. **Introduction:** task, the input video (montage of episodes, robot-mounted camera),
    target = static scene without the robot.
-2. **Approach (a):** pipeline figure (frames → SAM2 masks → SfM {COLMAP, GLOMAP} →
+2. **Approach (a):** pipeline figure (frames → SAM2 masks → COLMAP 4 SfM {incremental, global} →
    {gsplat + masks, wild-gaussians} → eval / novel views).
 3. **SfM analysis:** cuts + low baseline + planar dominance → fragmentation;
    sfm_stats table; per-episode coverage figure.
 4. **Results (b):** shared held-out table (masked + unmasked), held-out grids, 25 × 4
    novel-view grids (best gsplat, wild-gaussians).
 5. **Failure cases (c):** arm haze without loss masks (July run), model-boundary frame
-   108, goblet ghosting (unmasked variant), large-offset extrapolation holes/floaters,
+   108, goblet artifacts from near-contact frames (if any), large-offset extrapolation holes/floaters,
    anything new the experiment surfaces.
 6. **Limitations & fixes (d):** sparse viewpoint coverage per episode, dynamic objects,
    low-texture features (→ SuperPoint/LightGlue), wild-gaussians eval protocol caveat,
@@ -264,8 +305,8 @@ tiny-cuda-nn build for sm_90.
 | # | Work |
 |---|---|
 | 1 | Phase 0 + start Phase 1 (shared DB, exhaustive match, both mappers running) |
-| 2 | SfM stats; pick winner. Danny: goblet ranges CSV. Start trainer patch |
-| 3 | Trainer patch + mask undistortion; goblet SAM2 masks; held-out/ref selection |
+| 2 | SfM stats; pick winner. Start trainer patch |
+| 3 | Trainer patch + mask undistortion; held-out/ref selection |
 | 4 | Training matrix (gsplat runs ~10 min each; wild-gaussians env build + train) |
 | 5 | Eval rewrite + grids; stage 06 rewrite (Danny: `novel_offsets`) |
 | 6–7 | Report draft in Overleaf; README/spec updates; email |
@@ -274,12 +315,12 @@ tiny-cuda-nn build for sm_90.
 
 | Risk | Fallback |
 |---|---|
-| Tuned COLMAP still fragments | Try init angle 4; then rely on GLOMAP; else report fragmentation and use the best single model |
-| GLOMAP install conflicts | Separate env (planned); else build from source; else drop GLOMAP and note it |
-| GLOMAP poses corrupted by moving goblet/arm outliers | Compare reprojection error + downstream PSNR (winner rule catches this) |
+| ~~Tuned COLMAP still fragments~~ | Resolved: exhaustive at defaults registers all 250 |
+| ~~GLOMAP install conflicts~~ | Standalone GLOMAP incompatible with both DB versions; replaced by COLMAP 4 `global_mapper` |
+| Global-mapper poses corrupted by residual arm outliers | Compare reprojection error + downstream PSNR (winner rule catches this) |
 | Mask/undistortion misalignment | Overlay check on a few undistorted frames before training |
 | NerfBaselines custom split unclear | Evaluate wild-gaussians on its own split and label it clearly as not directly comparable |
-| wild-gaussians env build fails | Drop it; goblet comparison becomes gsplat arm vs. arm + goblet |
+| wild-gaussians env build fails | Drop it; masking comparison becomes gsplat arm-mask vs. the July no-mask run |
 | Time box exceeded | Ship with whatever is finished + baseline; experiment goes in the report as in-progress |
 
 ## 15. Doc updates
@@ -288,5 +329,5 @@ tiny-cuda-nn build for sm_90.
   montage of ~9 episodes with hard cuts".
 - Design spec §5 stage 03: sequential → exhaustive + mapper variants; stage 06: orbits →
   per-reference look-at nudges.
-- README: new stages/flags, GLOMAP env, checkpoint name, rsync tip.
+- README: new stages/flags, `colmap4` env (`conda create -n colmap4 -c conda-forge "colmap=4.2.1=cpu*"`), checkpoint name, rsync tip.
 - `docs/gpu-verification-checklist.md`: add NerfBaselines split + ZeroNVS sm_90 items.

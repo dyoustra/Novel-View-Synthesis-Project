@@ -25,14 +25,13 @@ if [ -d "$MASKS" ] && [ -n "$(ls -A "$MASKS" 2>/dev/null)" ]; then
 fi
 extract_features "$DB" "$FRAMES" "$CMASKS"
 
-# Matching strategy. Sequential (default) matches temporally-near frames. In June,
-# exhaustive (all pairs) collapsed the model to 2 images; that was attributed to
-# false matches from repetitive texture (floor planks, court lines, stickers), but the
-# same run also hit the init-pair angle failure, so the cause is unconfirmed — see
-# 03a_sfm_experiment.sh. Set VOCAB_TREE to enable loop detection, which adds a few
-# retrieved long-range pairs to bridge hard cuts.
+# Matching strategy. Sequential (default) reproduces the June baseline (~140/250
+# registered). Exhaustive was abandoned in June after collapsing to 2 images, but
+# that run most likely used a DB with stale matches: on a clean DB, exhaustive +
+# default mapper registers all 250 (see 03a_sfm_experiment.sh and the spec's Phase 1
+# results). Set VOCAB_TREE to enable loop detection for sequential matching.
 MATCHER="${MATCHER:-sequential}"
-MATCH_ARGS=(--database_path "$DB" --SiftMatching.use_gpu 0)
+MATCH_ARGS=(--database_path "$DB" "$(gpu_off_flag "${MATCHER}_matcher")" 0)
 if [ "$MATCHER" = "sequential" ] && [ -n "${VOCAB_TREE:-}" ]; then
   MATCH_ARGS+=(--SequentialMatching.loop_detection 1
                --SequentialMatching.vocab_tree_path "$VOCAB_TREE")

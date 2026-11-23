@@ -85,20 +85,26 @@ scripts/03a_sfm_experiment.sh data/frames masks sfm/c4
 python scripts/03c_sfm_stats.py --sfm sfm/c4 --out outputs/sfm_stats.csv
 conda activate nvs
 
-# 04 — train both methods (sequential on one GPU)
-python scripts/04_train_gsplat.py --data colmap --out outputs/gsplat \
-    --trainer third_party/gsplat/examples/simple_trainer.py --device 0
+# 09 — shared held-out (31) + reference (25) frames, from frames every model registered
+python scripts/09_select_frames.py --models sfm/c4/incremental sfm/c4/global sfm/c4/global_vgc
+
+# 04 — gsplat with arm masks in the loss + the shared held-out split (patched trainer)
+RUN=c4_global; DATA=sfm/c4/global
+python scripts/04_train_gsplat.py --data $DATA --out "outputs/gs-arm@$RUN" \
+    --masks masks --heldout data/heldout.txt --device 0
 # wild-gaussians runs from the `nb` env (conda activate nb); NerfBaselines builds
 # its own CUDA-11.8 backend, so this step does NOT use the nvs env:
-python scripts/04_train_wildgs.py --data colmap --out outputs/wildgs --device 0
+python scripts/04_train_wildgs.py --data $DATA --out outputs/wildgs --device 0
 
-# 05 — held-out metrics (PSNR/SSIM/LPIPS)
-python scripts/05_eval_heldout.py --colmap colmap --frames data/frames \
-    --ckpt outputs/gsplat/ckpts/ckpt_29999_rank0.pt --out outputs/gsplat/eval
+# 05 — held-out metrics, masked (outside the arm) and full-image
+python scripts/05_eval_heldout.py --data $DATA \
+    --ckpt "outputs/gs-arm@$RUN/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@$RUN/eval"
+# comparison sheets + table across runs
+python scripts/08_make_grids.py --runs outputs/gs-arm@* --out outputs/comparisons
 
-# 06 — render 25×4 novel views (orbit arcs)
-python scripts/06_render_orbits.py --colmap colmap \
-    --ckpt outputs/gsplat/ckpts/ckpt_29999_rank0.pt --out outputs/gsplat/novel
+# 06 — 25 refs x 4 novel views (small/large nudges re-aimed at the scene)
+python scripts/06_render_novel.py --data $DATA \
+    --ckpt "outputs/gs-arm@$RUN/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@$RUN/novel"
 
 # 07 — ZeroNVS single-image baseline: DEFERRED (future work, not run for this
 # submission; the >=100-view deliverable is met by stages 04/06 above). See

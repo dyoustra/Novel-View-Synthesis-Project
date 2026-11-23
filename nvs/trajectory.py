@@ -54,3 +54,43 @@ def arc_poses_around(
         ])
         poses.append(_look_at(eye, centroid))
     return poses
+
+
+# --- Per-reference "nudge" novel views (camera-to-world 4x4, OpenCV axes:
+# x right, y down, z forward). This matches the example outputs: small moves from a real
+# camera, re-aimed at the same scene content, rather than orbits around the scene.
+
+def look_at_point(c2w: np.ndarray, points_world: np.ndarray) -> np.ndarray:
+    """Point on the camera's optical axis at the median depth of the given 3D points
+    (typically the sparse points this camera observed). Points behind it are ignored."""
+    R, c = c2w[:3, :3], c2w[:3, 3]
+    depths = (points_world - c) @ R[:, 2]
+    depths = depths[depths > 0]
+    if depths.size == 0:
+        raise ValueError("no points in front of the camera")
+    return c + float(np.median(depths)) * R[:, 2]
+
+
+def aim_c2w(eye: np.ndarray, target: np.ndarray, down_hint: np.ndarray) -> np.ndarray:
+    """Camera-to-world pose at `eye` looking at `target`. `down_hint` (usually the
+    reference camera's y axis) fixes roll, so a nudged view stays level with its reference."""
+    z = target - eye
+    z = z / np.linalg.norm(z)
+    x = np.cross(down_hint, z)
+    x = x / np.linalg.norm(x)
+    y = np.cross(z, x)
+    c2w = np.eye(4)
+    c2w[:3, :3] = np.stack([x, y, z], axis=1)
+    c2w[:3, 3] = eye
+    return c2w
+
+
+def nudge_poses(
+    ref_c2w: np.ndarray, target: np.ndarray, offsets: list[tuple[float, float]]
+) -> list[np.ndarray]:
+    """For each (right, down) offset — fractions of the camera-to-target distance, along
+    the reference camera's own x/y axes — move the camera and re-aim it at `target`."""
+    R, c = ref_c2w[:3, :3], ref_c2w[:3, 3]
+    dist = float(np.linalg.norm(target - c))
+    return [aim_c2w(c + dist * (dx * R[:, 0] + dy * R[:, 1]), target, R[:, 1])
+            for dx, dy in offsets]

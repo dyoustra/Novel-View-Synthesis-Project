@@ -1,0 +1,122 @@
+"""Stage 06: 4 novel views per reference frame — small and large nudges from the real
+camera, re-aimed at the scene content it was looking at (matching the example outputs).
+
+Per reference: look-at point = median depth of the sparse points that camera observed,
+along its optical axis. Offsets are fractions of the camera-to-look-at distance along the
+reference camera's own right/down axes: 2 small sideways moves, 2 larger sideways + upward
+moves. Everything happens in gsplat's normalized frame (same Parser settings as training);
+poses are also exported in COLMAP's world frame for other renderers (e.g. wild-gaussians).
+
+Writes <out>/ref<frame>_orig.png (undistorted reference), ref<frame>_view<k>.png,
+poses.json, and sheet_XX.png contact sheets (reference | 4 views, one row per reference).
+
+Usage:
+  python scripts/06_render_novel.py --data sfm/c4/global --ckpt outputs/gs-arm@c4_global/ckpts/ckpt_29999_rank0.pt \
+      --out outputs/gs-arm@c4_global/novel
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "scripts"))
+from gs_common import load_splats, load_trainer, render
+from nvs.trajectory import look_at_point, nudge_poses
+
+
+def to_colmap_world(c2w_norm: np.ndarray, transform: np.ndarray) -> np.ndarray:
+    """Undo gsplat's world normalization (a similarity: rotation, translation, scale)."""
+    c2w = np.linalg.inv(transform) @ c2w_norm
+    c2w[:3, :3] /= np.linalg.norm(c2w[:3, :3], axis=0)  # strip the scale from the rotation
+    return c2w
+
+
+def save(path: Path, img: np.ndarray) -> None:
+    cv2.imwrite(str(path), cv2.cvtColor((img * 255).round().astype(np.uint8), cv2.COLOR_RGB2BGR))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--data", required=True)
+    p.add_argument("--ckpt", required=True)
+    p.add_argument("--refs", default="data/refs.txt")
+    p.add_argument("--out", required=True)
+    p.add_argument("--small", type=float, default=0.08, help="small sideways move (x distance)")
+    p.add_argument("--large", type=float, default=0.30, help="large sideways move (x distance)")
+    p.add_argument("--lift", type=float, default=0.10, help="upward move on the large views")
+    p.add_argument("--device", default="cuda")
+    p.add_argument("--refs-per-sheet", type=int, default=5)
+    args = p.parse_args()
+
+    offsets = [(args.small, 0.0), (-args.small, 0.0),
+               (args.large, -args.lift), (-args.large, -args.lift)]  # -y = up (y is down)
+
+    tr = load_trainer()
+    parser = tr.Parser(data_dir=args.data, factor=1, normalize=True, test_every=8)
+    refs = [ln.strip() for ln in open(args.refs) if ln.strip()]
+    missing = [r for r in refs if r not in parser.image_names]
+    if missing:
+        print(f"skipping {len(missing)} refs not registered in this model: {missing}")
+    refs = [r for r in refs if r in parser.image_names]
+    # The "val" split of a dataset whose held-out list is the refs = exactly the refs,
+    # undistorted and cropped the same way as training images.
+    ds = tr.NVSDataset(parser, split="val", heldout=set(refs))
+    splats = load_splats(args.ckpt, args.device)
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    poses_out, rows = {}, []
+    for i in range(len(ds)):
+        data = ds[i]
+        name = parser.image_names[ds.indices[i]]
+        stem = "ref" + name.split("_")[1].split(".")[0]
+        c2w = data["camtoworld"].numpy().astype(np.float64)
+        K = data["K"].numpy()
+        orig = data["image"].numpy() / 255.0
+        h, w = orig.shape[:2]
+        target = look_at_point(c2w, parser.points[parser.point_indices[name]])
+        views = nudge_poses(c2w, target, offsets)
+
+        save(out / f"{stem}_orig.png", orig)
+        imgs = [orig]
+        for k, v in enumerate(views):
+            img = render(splats, v, K, w, h, args.device)
+            save(out / f"{stem}_view{k}.png", img)
+            imgs.append(img)
+        rows.append((stem, imgs))
+        poses_out[name] = {
+            "look_at_distance": float(np.linalg.norm(target - c2w[:3, 3])),
+            "offsets_right_down": offsets,
+            "c2w_normalized": [v.tolist() for v in views],
+            "c2w_colmap_world": [to_colmap_world(v, parser.transform).tolist() for v in views],
+        }
+
+    (out / "poses.json").write_text(json.dumps(poses_out, indent=1))
+
+    tile = 200
+    labels = ["reference"] + [f"view{k} ({dx:+.2f}, {dy:+.2f})" for k, (dx, dy) in enumerate(offsets)]
+    for s in range(0, len(rows), args.refs_per_sheet):
+        sheet_rows = []
+        for stem, imgs in rows[s : s + args.refs_per_sheet]:
+            tiles = []
+            for j, img in enumerate(imgs):
+                t = cv2.resize((img * 255).astype(np.uint8), (tile, tile), interpolation=cv2.INTER_AREA)
+                t = cv2.cvtColor(t, cv2.COLOR_RGB2BGR)
+                bar = np.zeros((18, tile, 3), np.uint8)
+                cv2.putText(bar, f"{stem} {labels[j]}" if j == 0 else labels[j], (3, 13),
+                            cv2.FONT_HERSHEY_SIMPLEX, 0.38, (255, 255, 255), 1, cv2.LINE_AA)
+                tiles.append(np.vstack([bar, t]))
+            sheet_rows.append(np.hstack(tiles))
+        cv2.imwrite(str(out / f"sheet_{s // args.refs_per_sheet:02d}.png"), np.vstack(sheet_rows))
+    print(f"Rendered {len(rows)} refs x {len(offsets)} views -> {out}")
+
+
+if __name__ == "__main__":
+    main()

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import importlib.util
 import json
 import sys
 from pathlib import Path
@@ -27,23 +26,8 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from nvs.metrics import lpips_map_fn, psnr, psnr_masked, ssim, ssim_masked
-
-
-def load_trainer():
-    spec = importlib.util.spec_from_file_location("gsplat_trainer", ROOT / "scripts/gsplat_trainer.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def load_splats(ckpt_path: str, device: str):
-    s = torch.load(ckpt_path, map_location=device, weights_only=True)["splats"]
-    colors = torch.cat([s["sh0"], s["shN"]], dim=1)
-    return dict(
-        means=s["means"], quats=s["quats"], scales=torch.exp(s["scales"]),
-        opacities=torch.sigmoid(s["opacities"]), colors=colors,
-        sh_degree=int(np.sqrt(colors.shape[1]) - 1),
-    )
+sys.path.insert(0, str(ROOT / "scripts"))
+from gs_common import load_splats, load_trainer, render
 
 
 def main() -> None:
@@ -58,7 +42,6 @@ def main() -> None:
     args = p.parse_args()
 
     tr = load_trainer()
-    from gsplat.rendering import rasterization
 
     parser = tr.Parser(data_dir=args.data, factor=1, normalize=True, test_every=8)
     heldout = {ln.strip() for ln in open(args.heldout) if ln.strip()}
@@ -76,18 +59,10 @@ def main() -> None:
     for i in range(len(valset)):
         data = valset[i]
         name = parser.image_names[valset.indices[i]]
-        K = data["K"].to(args.device)
-        viewmat = torch.linalg.inv(data["camtoworld"].to(args.device))
         gt = data["image"].numpy() / 255.0
         keep = data["loss_mask"].numpy()
         h, w = gt.shape[:2]
-        with torch.no_grad():
-            render, _, _ = rasterization(
-                splats["means"], splats["quats"], splats["scales"], splats["opacities"],
-                splats["colors"], viewmat[None], K[None], width=w, height=h,
-                sh_degree=splats["sh_degree"], packed=False, rasterize_mode="classic",
-            )
-        pred = render[0].clamp(0, 1).cpu().numpy()
+        pred = render(splats, data["camtoworld"], data["K"], w, h, args.device)
         lmap = lpips_map(gt, pred)
         rows.append({
             "name": name, "episode": episode_of[name], "keep_frac": float(keep.mean()),

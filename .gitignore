@@ -9,3 +9,10 @@ third_party/
 __pycache__/
 .pytest_cache/
 *.egg-info/
+# Phase 1-2 experiment outputs (regenerable)
+sfm/
+masks_goblet/
+masks_arm_goblet/
+
+# Report figures are curated and committed despite the *.png rule above
+!report/figures/*.png

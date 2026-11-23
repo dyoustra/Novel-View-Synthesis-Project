@@ -1,0 +1,101 @@
+  export TORCH_CUDA_ARCH_LIST=8.6
+  rm -rf ~/.cache/torch_extensions/*
+  python scripts/04_train_gsplat.py --data colmap --out outputs/gsplat \
+      --trainer third_party/gsplat/examples/simple_trainer.py --device 0 2>&1 | tee gsplat_retry.txt
+[Parser] 140 images, taken by 1 cameras.
+Warning: COLMAP Camera is not PINHOLE. Images have distortion.
+Scene scale: 68.60809730627385
+Model initialized. Number of GS: 1200
+╭────── viser (listening *:8080) ───────╮
+│             ╷                         │
+│   HTTP      │ http://localhost:8080   │
+│   Websocket │ ws://localhost:8080     │
+│             ╵                         │
+╰───────────────────────────────────────╯
+  0%|          | 0/30000 [02:32<?, ?it/s]
+Traceback (most recent call last):
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_backend.py", line 166, in <module>
+    from gsplat import csrc as _C
+ImportError: cannot import name 'csrc' from 'gsplat' (/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/__init__.py)
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_backend.py", line 79, in load_extension
+    compiled = _jit_compile(
+TypeError: _jit_compile() missing 2 required positional arguments: 'verbose' and 'with_sycl'
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/utils/cpp_extension.py", line 2782, in _run_ninja_build
+    subprocess.run(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/subprocess.py", line 526, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['ninja', '-v', '-j', '10']' returned non-zero exit status 1.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/dannyyoustra/Documents/Novel-View-Synthesis-Project/third_party/gsplat/examples/simple_trainer.py", line 1261, in <module>
+    cli(main, cfg, verbose=True)
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/distributed.py", line 360, in cli
+    return _distributed_worker(0, 1, fn=fn, args=args)
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/distributed.py", line 295, in _distributed_worker
+    fn(local_rank, world_rank, world_size, args)
+  File "/home/dannyyoustra/Documents/Novel-View-Synthesis-Project/third_party/gsplat/examples/simple_trainer.py", line 1183, in main
+    runner.train()
+  File "/home/dannyyoustra/Documents/Novel-View-Synthesis-Project/third_party/gsplat/examples/simple_trainer.py", line 639, in train
+    renders, alphas, info = self.rasterize_splats(
+  File "/home/dannyyoustra/Documents/Novel-View-Synthesis-Project/third_party/gsplat/examples/simple_trainer.py", line 517, in rasterize_splats
+    render_colors, render_alphas, info = rasterization(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/rendering.py", line 409, in rasterization
+    proj_results = fully_fused_projection(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_wrapper.py", line 423, in fully_fused_projection
+    return _FullyFusedProjection.apply(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/autograd/function.py", line 596, in apply
+    return super().apply(*args, **kwargs)  # type: ignore[misc]
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_wrapper.py", line 1056, in forward
+    camera_model_type = _make_lazy_cuda_obj(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_wrapper.py", line 24, in _make_lazy_cuda_obj
+    from ._backend import _C
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_backend.py", line 217, in <module>
+    _C = load_extension(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/_backend.py", line 98, in load_extension
+    compiled = _jit_compile(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/utils/cpp_extension.py", line 2271, in _jit_compile
+    _write_ninja_file_and_build_library(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/utils/cpp_extension.py", line 2432, in _write_ninja_file_and_build_library
+    _run_ninja_build(
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/utils/cpp_extension.py", line 2799, in _run_ninja_build
+    raise RuntimeError(message) from e
+RuntimeError: Error building extension 'gsplat_cuda': [1/30] /home/dannyyoustra/.conda/envs/nvs/bin/nvcc -MD -MF NullCUDA.cuda.o.d -ccbin /home/dannyyoustra/.conda/envs/nvs/bin/x86_64-conda-linux-gnu-cc -DTORCH_EXTENSION_NAME=gsplat_cuda -DTORCH_API_INCLUDE_EXTENSION_H -I/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/include -I/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/third_party/glm -isystem /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/include -isystem /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/include/torch/csrc/api/include -isystem /home/dannyyoustra/.conda/envs/nvs/include -isystem /home/dannyyoustra/.conda/envs/nvs/include/python3.10 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr -gencode=arch=compute_86,code=sm_86 --compiler-options '-fPIC' -O3 -use_fast_math -std=c++20 -c /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/NullCUDA.cu -o NullCUDA.cuda.o 
+nvcc warning : incompatible redefinition for option 'compiler-bindir', the last value of this option was used
+[2/30] /home/dannyyoustra/.conda/envs/nvs/bin/nvcc -MD -MF AdamCUDA.cuda.o.d -ccbin /home/dannyyoustra/.conda/envs/nvs/bin/x86_64-conda-linux-gnu-cc -DTORCH_EXTENSION_NAME=gsplat_cuda -DTORCH_API_INCLUDE_EXTENSION_H -I/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/include -I/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/third_party/glm -isystem /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/include -isystem /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/include/torch/csrc/api/include -isystem /home/dannyyoustra/.conda/envs/nvs/include -isystem /home/dannyyoustra/.conda/envs/nvs/include/python3.10 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr -gencode=arch=compute_86,code=sm_86 --compiler-options '-fPIC' -O3 -use_fast_math -std=c++20 -c /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/AdamCUDA.cu -o AdamCUDA.cuda.o 
+nvcc warning : incompatible redefinition for option 'compiler-bindir', the last value of this option was used
+[3/30] /home/dannyyoustra/.conda/envs/nvs/bin/nvcc -MD -MF Projection2DGSFused.cuda.o.d -ccbin /home/dannyyoustra/.conda/envs/nvs/bin/x86_64-conda-linux-gnu-cc -DTORCH_EXTENSION_NAME=gsplat_cuda -DTORCH_API_INCLUDE_EXTENSION_H -I/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/include -I/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/third_party/glm -isystem /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/include -isystem /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/torch/include/torch/csrc/api/include -isystem /home/dannyyoustra/.conda/envs/nvs/include -isystem /home/dannyyoustra/.conda/envs/nvs/include/python3.10 -D__CUDA_NO_HALF_OPERATORS__ -D__CUDA_NO_HALF_CONVERSIONS__ -D__CUDA_NO_BFLOAT16_CONVERSIONS__ -D__CUDA_NO_HALF2_OPERATORS__ --expt-relaxed-constexpr -gencode=arch=compute_86,code=sm_86 --compiler-options '-fPIC' -O3 -use_fast_math -std=c++20 -c /home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/Projection2DGSFused.cu -o Projection2DGSFused.cuda.o 
+nvcc warning : incompatible redefinition for option 'compiler-bindir', the last value of this option was used
+/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/third_party/glm/glm/gtc/../gtc/../gtc/.././ext/../detail/type_vec4.hpp(105): warning #20012-D: __device__ annotation is ignored on a non-virtual function("vec") that is explicitly defaulted on its first declaration
+    __attribute__((device)) __attribute__((host)) constexpr vec() = default;
+                   ^
+
+Remark: The warnings can be suppressed with "-diag-suppress <warning-number>"
+
+/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/site-packages/gsplat/cuda/csrc/third_party/glm/glm/gtc/../gtc/../ext/../detail/type_quat.hpp(73): warning #20012-D: __host__ annotation is ignored on a non-virtual function("qua") that is explicitly defaulted on its first declaration
+    __attribute__((device)) __attribute__((host)) constexpr qua() = default;
+                                           ^
+
+The above error prints about 2000 lines more of the same error until this happens at the end
+
+ninja: build stopped: subcommand failed.
+
+(viser) Server stopped
+Running: /home/dannyyoustra/.conda/envs/nvs/bin/python third_party/gsplat/examples/simple_trainer.py default --data_dir colmap --data_factor 1 --result_dir outputs/gsplat --max_steps 30000 --test-every 8 with CUDA_VISIBLE_DEVICES=0
+Traceback (most recent call last):
+  File "/home/dannyyoustra/Documents/Novel-View-Synthesis-Project/scripts/04_train_gsplat.py", line 52, in <module>
+    main()
+  File "/home/dannyyoustra/Documents/Novel-View-Synthesis-Project/scripts/04_train_gsplat.py", line 45, in main
+    subprocess.run(cmd, check=True, env=env)
+  File "/home/dannyyoustra/.conda/envs/nvs/lib/python3.10/subprocess.py", line 526, in run
+    raise CalledProcessError(retcode, process.args,
+subprocess.CalledProcessError: Command '['/home/dannyyoustra/.conda/envs/nvs/bin/python', 'third_party/gsplat/examples/simple_trainer.py', 'default', '--data_dir', 'colmap', '--data_factor', '1', '--result_dir', 'outputs/gsplat', '--max_steps', '30000', '--test-every', '8']' returned non-zero exit status 1.

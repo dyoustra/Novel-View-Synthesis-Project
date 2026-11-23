@@ -78,11 +78,11 @@ python scripts/04_train_wildgs.py --data colmap --out outputs/wildgs --device 0
 
 # 05 — held-out metrics (PSNR/SSIM/LPIPS)
 python scripts/05_eval_heldout.py --colmap colmap --frames data/frames \
-    --ckpt outputs/gsplat/ckpts/ckpt_29999.pt --out outputs/gsplat/eval
+    --ckpt outputs/gsplat/ckpts/ckpt_29999_rank0.pt --out outputs/gsplat/eval
 
 # 06 — render 25×4 novel views (orbit arcs)
 python scripts/06_render_orbits.py --colmap colmap \
-    --ckpt outputs/gsplat/ckpts/ckpt_29999.pt --out outputs/gsplat/novel
+    --ckpt outputs/gsplat/ckpts/ckpt_29999_rank0.pt --out outputs/gsplat/novel
 
 # 07 — ZeroNVS single-image baseline: DEFERRED (future work, not run for this
 # submission; the >=100-view deliverable is met by stages 04/06 above). See

@@ -4,9 +4,10 @@ camera, re-aimed at the scene content it was looking at (matching the example ou
 Per reference: look-at point = median depth of the sparse points that camera observed,
 along its optical axis. Offsets are (right, down, forward) fractions of the camera-to-look-at
 distance along the reference camera's own axes. Presets:
-  deliverable  ±0.08 sideways, 0.15 sideways, and a dolly back (0.25) with a slight
-               sideways move. The robot's camera only pushes straight in, so there's real
-               data behind each reference but little to the side; ±0.30 sideways broke down.
+  deliverable  ±0.08 sideways, 0.15 sideways, and a forward dolly (0.15) with a slight
+               sideways move. The robot's camera only pushes straight in, so forward along
+               its path is the best-observed direction; ±0.30 sideways broke down, and a
+               dolly *back* exposed near-camera floaters.
   sweep        0.05 / 0.10 / 0.15 / 0.20 to the right: quality vs. distance (report figure). Everything happens in gsplat's normalized frame (same Parser settings as training);
 poses are also exported in COLMAP's world frame for other renderers (e.g. wild-gaussians).
 
@@ -36,7 +37,7 @@ from nvs.trajectory import look_at_point, nudge_poses
 
 # (right, down, forward) as fractions of the look-at distance; -down = up, -forward = back.
 PRESETS = {
-    "deliverable": [(0.08, 0.0, 0.0), (-0.08, 0.0, 0.0), (0.15, 0.0, 0.0), (0.05, 0.0, -0.25)],
+    "deliverable": [(0.08, 0.0, 0.0), (-0.08, 0.0, 0.0), (0.15, 0.0, 0.0), (0.05, 0.0, 0.15)],
     "sweep": [(0.05, 0.0, 0.0), (0.10, 0.0, 0.0), (0.15, 0.0, 0.0), (0.20, 0.0, 0.0)],
 }
 

@@ -68,6 +68,11 @@ here live in `JOINT_SFM_AND_DELIVERABLES_SPEC.md` (Phase 1 / 6 results) and `out
   "floaters hidden in the mask" hypothesis. Interpretation: 3D overfitting from few,
   forward-only views — invisible to held-out metrics because held-out frames share the line of sight.
 - Far "start of episode" views are weak (few training frames there).
+- **Auto-exposure**: the lowest-scoring "good-looking" frame (75, 19 dB) is ~10% brighter in
+  the real video than the model's average color; pose is sub-pixel correct. Per-image
+  brightness correction: 19.1 → 27.4 dB; all 31 frames 31.1 → 32.8 dB (upper bound). Motivates
+  per-image appearance models (gsplat app_opt / bilateral grid, wild-gaussians' embeddings)
+  and matters for fair comparison with wild-gaussians' appearance-fitting eval protocol.
 
 ## 6. Limitations → fixes (report section d)
 

@@ -286,6 +286,12 @@ Novel-view behavior:
   motion, 3DGS explains views with near-camera Gaussians that align only from the training
   line of sight — 3D overfitting. Held-out PSNR (31 dB) doesn't see it because held-out
   frames lie on the same line of sight.
+- **Frame 75 (19.1 dB) is auto-exposure, not geometry**: render uniformly ~10% darker in
+  all channels, sub-pixel shift (pose fine); removing the per-image brightness offset gives
+  27.4 dB. Across 31 held-out frames: only 2 shift >3% (75: −0.10, 117: −0.07), but per-image
+  brightness correction lifts the masked mean 31.12 → 32.79 dB (upper bound — uses GT).
+  Implication: wild-gaussians' eval protocol (fits a per-image appearance code) gets a
+  ~1.7 dB head start unrelated to geometry → report gsplat raw AND brightness-corrected.
 - Fix directions for the report: monocular depth priors, opacity/scale regularization,
   sparse-view 3DGS (FSGS, DNGaussian), diffusion priors (ZeroNVS) for unobserved regions.
 

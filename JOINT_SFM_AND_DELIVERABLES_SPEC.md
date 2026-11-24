@@ -264,6 +264,31 @@ GT (with mask outline) | each run. Per-image masked PSNR under each tile. Output
 
 ## 10. Phase 6 — Stage 06 novel views (rewrite)
 
+**Status / findings (2026-11-24):** `scripts/06_render_novel.py` (look-at nudges, presets),
+run on the winner `gs-arm@c4_global`.
+
+Winner selection (masked metrics, `outputs/comparisons/heldout_table.csv`): c4_global best on
+all three masked metrics over 31 frames (31.13 dB / 0.933 / 0.112); on the 17 frames the June
+baseline also covers, COLMAP 4 runs beat it by +0.3–0.5 dB and ~25% lower LPIPS. Masks
+remove the arm completely in held-out renders (no haze); occluded table/bottle filled in.
+
+Novel-view behavior:
+- ±0.30 sideways + up: breaks down almost everywhere (camera only pushes straight in, so
+  there's no data to the side). Replaced by presets `deliverable` and `sweep`.
+- Episode 8 close-ups: a dark region appears on the left after small sideways moves —
+  the floor behind the arm, which the arm *always* covers there, was never observed.
+  Masking removes the arm but can't invent what it hid.
+- **Near-camera "billboard" floaters** (refs 94/99/104): renders at the exact reference pose
+  and after a forward move are clean; a 0.05 sideways or backward move shows a large smear;
+  the smear disappears again at 0.15–0.20 sideways (camera moves past it). Hypothesis
+  "floaters hidden in the masked arm region" was tested and rejected (exact-pose render is
+  clean in the arm region). Interpretation: with few frames per episode and forward-only
+  motion, 3DGS explains views with near-camera Gaussians that align only from the training
+  line of sight — 3D overfitting. Held-out PSNR (31 dB) doesn't see it because held-out
+  frames lie on the same line of sight.
+- Fix directions for the report: monocular depth priors, opacity/scale regularization,
+  sparse-view 3DGS (FSGS, DNGaussian), diffusion priors (ZeroNVS) for unobserved regions.
+
 **Canonical frame:** novel poses are generated in the **COLMAP world frame** of the
 winning SfM model; each renderer converts (gsplat: apply `parser.transform`; wild-gaussians:
 NerfBaselines' camera convention). One set of poses serves all variants.

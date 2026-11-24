@@ -74,3 +74,10 @@ def test_nudge_poses_scale_with_distance_and_reaim():
         fwd = c2w[:3, 2]
         to_target = target - c2w[:3, 3]
         assert np.allclose(fwd, to_target / np.linalg.norm(to_target))
+
+
+def test_nudge_poses_dolly_moves_along_optical_axis():
+    ref = _ref_c2w()  # at z=-5 looking +z
+    (pose,) = nudge_poses(ref, np.zeros(3), [(0.0, 0.0, -0.2)])  # back by 0.2 * 5 = 1
+    assert np.allclose(pose[:3, 3], [0, 0, -6])
+    assert np.allclose(pose[:3, :3], np.eye(3))  # still looking straight at the target

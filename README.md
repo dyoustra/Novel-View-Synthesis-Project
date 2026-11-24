@@ -102,9 +102,12 @@ python scripts/05_eval_heldout.py --data $DATA \
 # comparison sheets + table across runs
 python scripts/08_make_grids.py --runs outputs/gs-arm@* --out outputs/comparisons
 
-# 06 — 25 refs x 4 novel views (small/large nudges re-aimed at the scene)
-python scripts/06_render_novel.py --data $DATA \
+# 06 — 25 refs x 4 novel views, re-aimed at the scene (deliverable), plus a
+# quality-vs-distance sweep for the report
+python scripts/06_render_novel.py --data $DATA --preset deliverable \
     --ckpt "outputs/gs-arm@$RUN/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@$RUN/novel"
+python scripts/06_render_novel.py --data $DATA --preset sweep \
+    --ckpt "outputs/gs-arm@$RUN/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@$RUN/novel_sweep"
 
 # 07 — ZeroNVS single-image baseline: DEFERRED (future work, not run for this
 # submission; the >=100-view deliverable is met by stages 04/06 above). See

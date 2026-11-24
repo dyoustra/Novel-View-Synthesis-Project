@@ -86,11 +86,16 @@ def aim_c2w(eye: np.ndarray, target: np.ndarray, down_hint: np.ndarray) -> np.nd
 
 
 def nudge_poses(
-    ref_c2w: np.ndarray, target: np.ndarray, offsets: list[tuple[float, float]]
+    ref_c2w: np.ndarray, target: np.ndarray, offsets: list[tuple[float, ...]]
 ) -> list[np.ndarray]:
-    """For each (right, down) offset — fractions of the camera-to-target distance, along
-    the reference camera's own x/y axes — move the camera and re-aim it at `target`."""
+    """For each (right, down[, forward]) offset — fractions of the camera-to-target distance,
+    along the reference camera's own x/y/z axes — move the camera and re-aim it at
+    `target`. Negative forward = dolly back along the viewing direction."""
     R, c = ref_c2w[:3, :3], ref_c2w[:3, 3]
     dist = float(np.linalg.norm(target - c))
-    return [aim_c2w(c + dist * (dx * R[:, 0] + dy * R[:, 1]), target, R[:, 1])
-            for dx, dy in offsets]
+    poses = []
+    for off in offsets:
+        dx, dy, dz = (*off, 0.0)[:3]
+        eye = c + dist * (dx * R[:, 0] + dy * R[:, 1] + dz * R[:, 2])
+        poses.append(aim_c2w(eye, target, R[:, 1]))
+    return poses

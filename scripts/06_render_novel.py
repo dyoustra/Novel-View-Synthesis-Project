@@ -2,9 +2,12 @@
 camera, re-aimed at the scene content it was looking at (matching the example outputs).
 
 Per reference: look-at point = median depth of the sparse points that camera observed,
-along its optical axis. Offsets are fractions of the camera-to-look-at distance along the
-reference camera's own right/down axes: 2 small sideways moves, 2 larger sideways + upward
-moves. Everything happens in gsplat's normalized frame (same Parser settings as training);
+along its optical axis. Offsets are (right, down, forward) fractions of the camera-to-look-at
+distance along the reference camera's own axes. Presets:
+  deliverable  ±0.08 sideways, 0.15 sideways, and a dolly back (0.25) with a slight
+               sideways move. The robot's camera only pushes straight in, so there's real
+               data behind each reference but little to the side; ±0.30 sideways broke down.
+  sweep        0.05 / 0.10 / 0.15 / 0.20 to the right: quality vs. distance (report figure). Everything happens in gsplat's normalized frame (same Parser settings as training);
 poses are also exported in COLMAP's world frame for other renderers (e.g. wild-gaussians).
 
 Writes <out>/ref<frame>_orig.png (undistorted reference), ref<frame>_view<k>.png,
@@ -31,6 +34,13 @@ from gs_common import load_splats, load_trainer, render
 from nvs.trajectory import look_at_point, nudge_poses
 
 
+# (right, down, forward) as fractions of the look-at distance; -down = up, -forward = back.
+PRESETS = {
+    "deliverable": [(0.08, 0.0, 0.0), (-0.08, 0.0, 0.0), (0.15, 0.0, 0.0), (0.05, 0.0, -0.25)],
+    "sweep": [(0.05, 0.0, 0.0), (0.10, 0.0, 0.0), (0.15, 0.0, 0.0), (0.20, 0.0, 0.0)],
+}
+
+
 def to_colmap_world(c2w_norm: np.ndarray, transform: np.ndarray) -> np.ndarray:
     """Undo gsplat's world normalization (a similarity: rotation, translation, scale)."""
     c2w = np.linalg.inv(transform) @ c2w_norm
@@ -48,15 +58,14 @@ def main() -> None:
     p.add_argument("--ckpt", required=True)
     p.add_argument("--refs", default="data/refs.txt")
     p.add_argument("--out", required=True)
-    p.add_argument("--small", type=float, default=0.08, help="small sideways move (x distance)")
-    p.add_argument("--large", type=float, default=0.30, help="large sideways move (x distance)")
-    p.add_argument("--lift", type=float, default=0.10, help="upward move on the large views")
+    p.add_argument("--preset", choices=sorted(PRESETS), default="deliverable")
+    p.add_argument("--offsets", help='custom "right,down,forward;..." (overrides --preset)')
     p.add_argument("--device", default="cuda")
     p.add_argument("--refs-per-sheet", type=int, default=5)
     args = p.parse_args()
 
-    offsets = [(args.small, 0.0), (-args.small, 0.0),
-               (args.large, -args.lift), (-args.large, -args.lift)]  # -y = up (y is down)
+    offsets = (PRESETS[args.preset] if not args.offsets else
+               [tuple(float(v) for v in o.split(",")) for o in args.offsets.split(";")])
 
     tr = load_trainer()
     parser = tr.Parser(data_dir=args.data, factor=1, normalize=True, test_every=8)
@@ -93,7 +102,7 @@ def main() -> None:
         rows.append((stem, imgs))
         poses_out[name] = {
             "look_at_distance": float(np.linalg.norm(target - c2w[:3, 3])),
-            "offsets_right_down": offsets,
+            "offsets_right_down_forward": offsets,
             "c2w_normalized": [v.tolist() for v in views],
             "c2w_colmap_world": [to_colmap_world(v, parser.transform).tolist() for v in views],
         }
@@ -101,7 +110,8 @@ def main() -> None:
     (out / "poses.json").write_text(json.dumps(poses_out, indent=1))
 
     tile = 200
-    labels = ["reference"] + [f"view{k} ({dx:+.2f}, {dy:+.2f})" for k, (dx, dy) in enumerate(offsets)]
+    labels = ["reference"] + [f"view{k} (" + ", ".join(f"{v:+.2f}" for v in o) + ")"
+                              for k, o in enumerate(offsets)]
     for s in range(0, len(rows), args.refs_per_sheet):
         sheet_rows = []
         for stem, imgs in rows[s : s + args.refs_per_sheet]:

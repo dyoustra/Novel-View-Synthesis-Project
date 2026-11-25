@@ -110,9 +110,9 @@ python scripts/06_render_novel.py --data $DATA --preset sweep \
     --ckpt "outputs/gs-arm@$RUN/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@$RUN/novel_sweep"
 
 # 07 — ZeroNVS (stretch): sample its diffusion model for the same refs + target cameras.
-# One-time env + weights (zeronvs env: py3.8, torch 2.0.1+cu118; see scripts/07 docstring):
-#   conda activate zeronvs
-#   python scripts/zeronvs_convert_checkpoint.py   # one trusted load -> zeronvs_weights.pt
+# One-time env + weights (py3.8 / torch 2.0.1+cu118; ~25 GB free during setup):
+#   scripts/setup_zeronvs.sh                       # env, submodule, weights
+#   conda activate zeronvs                         # (conversion = one trusted load)
 python scripts/07_run_zeronvs.py --novel "outputs/gs-arm@$RUN/novel" --out outputs/zeronvs
 ```
 

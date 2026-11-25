@@ -74,6 +74,13 @@ here live in `JOINT_SFM_AND_DELIVERABLES_SPEC.md` (Phase 1 / 6 results) and `out
   per-image appearance models (gsplat app_opt / bilateral grid, wild-gaussians' embeddings)
   and matters for fair comparison with wild-gaussians' appearance-fitting eval protocol.
 
+- **3DGS vs. ZeroNVS (same refs, same target cameras)** — opposite failure modes. 3DGS removes
+  the arm and is geometrically faithful where observed, but smears off-path. ZeroNVS (direct
+  diffusion sampling) is always clean-looking but keeps the arm — it renders *the robot* from
+  the new viewpoint, closer to the literal task wording — hallucinates details, under-moves the
+  camera, and isn't consistent across views. Full ZeroNVS (SDS → one NeRF) is the combination.
+  Figure: `outputs/zeronvs/compare_3dgs_vs_zeronvs.png`.
+
 ## 6. Limitations → fixes (report section d)
 
 - Narrow viewpoint coverage → monocular depth priors, opacity/scale regularization, sparse-view

@@ -351,6 +351,19 @@ directly (image + relative pose → novel view, no SDS/NeRF) for ~5 references u
 same 4 offsets converted to ZeroNVS's relative-pose convention. Qualitative side-by-side vs.
 3DGS. Not view-consistent; say so.
 
+**S1 status (2026-11-25): ✅ done — all 25 refs × 4 deliverable views** (`outputs/zeronvs/`,
+comparison `outputs/zeronvs/compare_3dgs_vs_zeronvs.png`). `scripts/07_run_zeronvs.py` samples
+the ZeroNVS LDM directly (DDIM 50 steps, CFG 3.0, ~6 s/ref for 5 views on the 3080 Ti) with
+the same reference images and target cameras as gsplat; scale = 20th-pct SfM depth; OpenCV→
+OpenGL axes verified (identity ≈ reference; right → content left; forward → zoom in).
+Checkpoint: released file embeds a pickled Lightning callback → converted once (trusted load,
+EMA folded in) to `zeronvs_weights.pt` (5.15 GB), loaded with `weights_only=True`.
+Findings: ZeroNVS never produces floaters but keeps the arm (it's in the conditioning image —
+it renders the robot from the new viewpoint), hallucinates details (ref 110 bottle → crumpled
+shape; ref 240 goblet smeared), under-moves the camera, and views aren't mutually consistent.
+3DGS is faithful where observed but brittle off-path → complementary failure modes; full
+ZeroNVS (S2, SDS distillation) is exactly the combination.
+
 **S2 — Full ZeroNVS on a rented H100:** per-image SDS NeRF distillation as in the paper
 (~3 h/image on an A100 per the paper; expect somewhat less on H100 — verify). Run 2–5
 references. Budget: check current H100 hourly rates before starting (roughly $2–4/hr at

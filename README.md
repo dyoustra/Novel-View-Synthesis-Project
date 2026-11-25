@@ -109,11 +109,11 @@ python scripts/06_render_novel.py --data $DATA --preset deliverable \
 python scripts/06_render_novel.py --data $DATA --preset sweep \
     --ckpt "outputs/gs-arm@$RUN/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@$RUN/novel_sweep"
 
-# 07 — ZeroNVS single-image baseline: DEFERRED (future work, not run for this
-# submission; the >=100-view deliverable is met by stages 04/06 above). See
-# docs/gpu-verification-checklist.md #3. Kept for reference only:
-# python scripts/07_run_zeronvs.py --colmap colmap --frames data/frames \
-#     --out outputs/zeronvs --zeronvs third_party/ZeroNVS
+# 07 — ZeroNVS (stretch): sample its diffusion model for the same refs + target cameras.
+# One-time env + weights (zeronvs env: py3.8, torch 2.0.1+cu118; see scripts/07 docstring):
+#   conda activate zeronvs
+#   python scripts/zeronvs_convert_checkpoint.py   # one trusted load -> zeronvs_weights.pt
+python scripts/07_run_zeronvs.py --novel "outputs/gs-arm@$RUN/novel" --out outputs/zeronvs
 ```
 
 ## Tests

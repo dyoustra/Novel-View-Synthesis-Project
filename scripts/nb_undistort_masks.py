@@ -51,7 +51,8 @@ def main() -> None:
         worst = max(worst, mismatch)
         if mismatch > MAX_GT_MISMATCH_LEVELS:
             raise SystemExit(f"{name}: warped frame differs from gt-color by {mismatch:.2f} levels")
-        Image.fromarray(((np.asarray(warped_mask) > 127) * 255).astype(np.uint8)).save(out / name)
+        keep = np.squeeze(np.asarray(warped_mask)) > 127  # warp returns (H, W, 1) for 2-D input
+        Image.fromarray(keep.astype(np.uint8) * 255).save(out / name)
     print(f"wrote {len(ds['cameras'])} undistorted masks -> {out} (worst GT mismatch {worst:.2f} levels)")
 
 

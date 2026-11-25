@@ -35,29 +35,24 @@ ZN = ROOT / "third_party/ZeroNVS"
 CV_TO_GL = np.diag([1.0, -1.0, -1.0, 1.0])
 
 
-def load_model(config_path: Path, ckpt_path: Path, device: str, trust_checkpoint: bool):
-    import pickle
-
+def load_model(config_path: Path, weights_path: Path, device: str):
     from omegaconf import OmegaConf
     from ldm.util import instantiate_from_config
 
     config = OmegaConf.load(config_path)
     config.model.params.conditioning_config.params.depth_model_name = None  # scale is supplied
+    # The converted weights already have EMA folded in (zeronvs_convert_checkpoint.py), so
+    # don't build an EMA copy: it would be initialized from untrained weights.
+    config.model.params.use_ema = False
     model = instantiate_from_config(config.model)
-    # weights_only=True refuses arbitrary pickled objects (which can execute code). Lightning
-    # checkpoints sometimes embed such objects; then require an explicit opt-in.
-    try:
-        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=not trust_checkpoint)
-    except pickle.UnpicklingError as e:
-        raise SystemExit(f"{ckpt_path} contains non-tensor pickled objects ({e}). If you trust "
-                         "its source, rerun with --trust-checkpoint.") from e
-    sd = ckpt["state_dict"]
+    ckpt = torch.load(weights_path, map_location="cpu", weights_only=True)
+    if not ckpt.get("ema_applied"):
+        raise SystemExit(f"{weights_path} isn't a converted weights file; run "
+                         "scripts/zeronvs_convert_checkpoint.py first.")
+    missing, unexpected = model.load_state_dict(ckpt["state_dict"], strict=False)
+    if missing:
+        raise SystemExit(f"{len(missing)} model weights missing from {weights_path}: {missing[:5]}")
     del ckpt
-    model.load_state_dict(sd, strict=False)
-    del sd
-    if model.use_ema:  # as in zero123_guidance.load_model_from_config
-        model.model_ema.copy_to(model.model)
-        del model.model_ema
     # Unlike the SDS code path (vram_O), keep the VAE decoder: we decode samples to images.
     return model.eval().to(device), config
 
@@ -103,7 +98,8 @@ def main() -> None:
     p.add_argument("--novel", required=True, help="stage 06 output dir (poses.json, ref*_orig.png)")
     p.add_argument("--out", required=True)
     p.add_argument("--refs", nargs="*", help="reference image names (default: all in poses.json)")
-    p.add_argument("--ckpt", default=str(ZN / "zeronvs.ckpt"))
+    p.add_argument("--weights", default=str(ZN / "zeronvs_weights.pt"),
+                   help="pure-tensor weights from scripts/zeronvs_convert_checkpoint.py")
     p.add_argument("--config", default=str(ZN / "zeronvs_config.yaml"))
     p.add_argument("--guidance", type=float, default=3.0)
     p.add_argument("--steps", type=int, default=50)
@@ -113,8 +109,6 @@ def main() -> None:
                    help="camera axes the model expects (verify with --identity-check)")
     p.add_argument("--identity-check", action="store_true",
                    help="also sample the reference pose itself (should resemble the reference)")
-    p.add_argument("--trust-checkpoint", action="store_true",
-                   help="allow full unpickling of the checkpoint (only for a trusted source)")
     p.add_argument("--device", default="cuda")
     args = p.parse_args()
 
@@ -123,7 +117,7 @@ def main() -> None:
 
     poses = json.loads((Path(args.novel) / "poses.json").read_text())
     refs = args.refs or sorted(poses)
-    model, config = load_model(Path(args.config), Path(args.ckpt), args.device, args.trust_checkpoint)
+    model, config = load_model(Path(args.config), Path(args.weights), args.device)
     p_ = config.model.params
     scheduler = DDIMScheduler(p_.timesteps, p_.linear_start, p_.linear_end, beta_schedule="scaled_linear",
                               clip_sample=False, set_alpha_to_one=False, steps_offset=1)

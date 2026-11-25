@@ -91,7 +91,9 @@ def main() -> None:
         K = data["K"].numpy()
         orig = data["image"].numpy() / 255.0
         h, w = orig.shape[:2]
-        target = look_at_point(c2w, parser.points[parser.point_indices[name]])
+        pts = parser.points[parser.point_indices[name]]
+        target = look_at_point(c2w, pts)
+        depths = (pts - c2w[:3, 3]) @ c2w[:3, 2]
         views = nudge_poses(c2w, target, offsets)
 
         save(out / f"{stem}_orig.png", orig)
@@ -102,6 +104,13 @@ def main() -> None:
             imgs.append(img)
         rows.append((stem, imgs))
         poses_out[name] = {
+            # For single-image methods (ZeroNVS, stage 07): reference camera, FOV, and the
+            # 20th-percentile depth of its sparse points — ZeroNVS's scene-scale definition,
+            # here from real SfM depth instead of monocular depth estimation.
+            "ref_c2w_normalized": c2w.tolist(),
+            "fov_x_deg": float(np.degrees(2 * np.arctan(w / (2 * K[0, 0])))),
+            "fov_y_deg": float(np.degrees(2 * np.arctan(h / (2 * K[1, 1])))),
+            "depth_q20": float(np.quantile(depths[depths > 0], 0.2)),
             "look_at_distance": float(np.linalg.norm(target - c2w[:3, 3])),
             "offsets_right_down_forward": offsets,
             "c2w_normalized": [v.tolist() for v in views],

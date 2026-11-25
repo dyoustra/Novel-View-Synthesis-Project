@@ -32,7 +32,7 @@ def main() -> None:
     p.add_argument("--out", required=True)
     args = p.parse_args()
 
-    ds = load_colmap_dataset(args.data, split="test", load_features=False)
+    ds = load_colmap_dataset(args.data, split="test")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     worst = 0.0

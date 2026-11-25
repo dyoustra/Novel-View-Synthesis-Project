@@ -292,6 +292,14 @@ Novel-view behavior:
   brightness correction lifts the masked mean 31.12 → 32.79 dB (upper bound — uses GT).
   Implication: wild-gaussians' eval protocol (fits a per-image appearance code) gets a
   ~1.7 dB head start unrelated to geometry → report gsplat raw AND brightness-corrected.
+- **wild-gaussians vs. masks** (same SfM `c4_global`, same 31 held-out frames, masked metrics;
+  wild-gaussians 70k steps via NerfBaselines, default protocol — no test-time appearance
+  fitting; its masks undistorted by NerfBaselines' own warp, verified 0.00-level GT match):
+  gsplat+masks 31.13 / 0.933 / 0.112 vs. wild-gaussians 27.16 / 0.898 / 0.150 (common-17:
+  31.65 vs 27.97). wild-gaussians also removes the arm, but leaves a faint gray haze where the
+  arm usually is and a doubled/ghosted goblet (the object the gripper keeps reaching for —
+  treated as partly transient). Masks encode "arm, not goblet"; a learned transient model
+  can't. Cost of masks: SAM2 point annotation. Sheets: `outputs/comparisons_wildgs/`.
 - Fix directions for the report: monocular depth priors, opacity/scale regularization,
   sparse-view 3DGS (FSGS, DNGaussian), diffusion priors (ZeroNVS) for unobserved regions.
 

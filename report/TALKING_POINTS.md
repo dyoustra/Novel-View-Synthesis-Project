@@ -79,7 +79,10 @@ here live in `JOINT_SFM_AND_DELIVERABLES_SPEC.md` (Phase 1 / 6 results) and `out
 - Narrow viewpoint coverage → monocular depth priors, opacity/scale regularization, sparse-view
   3DGS (FSGS, DNGaussian), or denser sampling of the far/approach frames.
 - Regions hidden behind the arm → diffusion priors (ZeroNVS, CAT3D-style) to hallucinate them.
-- Transient handling by masks vs. by the model → wild-gaussians comparison (in progress / future).
+- Transient handling by masks vs. by the model: **masks win by ~4 dB** (31.1 vs 27.2 masked
+  PSNR). wild-gaussians removes the arm too, but leaves a faint haze where it usually is and
+  ghosts the goblet (the object the gripper keeps touching looks partly transient to it).
+  Masks encode *which* object is transient; the price is human annotation (SAM2 clicks).
 
 ## 7. Process lessons (for a conversation, maybe not the report)
 

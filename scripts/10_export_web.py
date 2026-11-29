@@ -1,7 +1,7 @@
 """Stage 10: export the final 3DGS model + cameras + photos for the web viewer (web/).
 
 Writes <out>/:
-  scene.ply             gsplat export_splats (raw 3DGS PLY, ~150 MB; convert to .sog on the
+  scene.ply             gsplat export_splats (raw 3DGS PLY, ~150 MB; convert to .spz on a
                         machine with Node: see web/README.md — never deploy the .ply)
   cameras.json          250 recorded cameras + novel-view poses, in the viewer frame (floor
                         level, up = +Y) with three.js camera axes; plus the alignment matrix
@@ -71,7 +71,6 @@ def main() -> None:
 
     # All frames through the training dataset class: identical undistortion, crop, and K.
     ds = tr.NVSDataset(parser, split="val", heldout=set(names))
-    c2ws = np.stack([parser.camtoworlds[names.index(parser.image_names[i])] for i in ds.indices])
     align = alignment_matrix(np.asarray(parser.camtoworlds, dtype=np.float64))
 
     cameras = []
@@ -112,7 +111,7 @@ def main() -> None:
 
     ref_dists = [c["look_at_distance"] for c in cameras if "look_at_distance" in c]
     meta = {
-        "splat": "scene.sog",
+        "splat": "scene.spz",  # .sog measured 22-25 dB vs the raw PLY; .spz 35-36 dB
         "align": rows(align),  # row-major: normalized (splat) frame -> viewer frame
         "median_look_at_distance": float(np.median(ref_dists)),
         "n_gaussians": int(s["means"].shape[0]),

@@ -15,3 +15,10 @@ sfm/
 # Report figures are curated and committed despite the *.png rule above
 !report/figures/*.png
 logs/
+
+# Web viewer: deps, builds, and generated data (regenerate with scripts/10_export_web.py)
+web/node_modules/
+web/dist/
+web/.cache/
+web/public/data/
+web/.wrangler/

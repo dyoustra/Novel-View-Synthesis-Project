@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Unlisted: the scene is reconstructed from lab data; don't index until cleared. -->
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Robot scene — 3D Gaussian Splatting viewer</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="photo-overlay" hidden><img alt="" /></div>
+
+    <div id="loading">
+      <div class="loading-title">Loading reconstruction…</div>
+      <div class="bar"><div class="bar-fill"></div></div>
+      <div class="loading-detail"></div>
+    </div>
+
+    <header id="title">
+      <h1>Robot workspace, reconstructed</h1>
+      <p>3D Gaussian Splatting from one robot video · arm removed · <button id="overview-btn" class="link">overview</button> · <button id="about-btn" class="link">about</button></p>
+    </header>
+
+    <aside id="legend">
+      <div class="legend-head">
+        <span>Recorded cameras</span>
+        <label class="toggle"><input type="checkbox" id="markers-toggle" checked /> show <kbd>M</kbd></label>
+      </div>
+      <div id="episodes"></div>
+      <div class="legend-key">
+        <span><i class="key ref"></i> reference (novel views)</span>
+        <span><i class="key heldout"></i> held out of training</span>
+      </div>
+    </aside>
+
+    <div id="coverage" title="Distance from the nearest recorded camera, relative to the typical viewing distance">
+      <span class="dot"></span><span class="label"></span>
+    </div>
+
+    <aside id="panel" hidden>
+      <button id="panel-close" class="icon" aria-label="Close">×</button>
+      <div id="panel-body"></div>
+    </aside>
+
+    <footer id="help">
+      drag: orbit · right-drag / shift-drag: pan · scroll: zoom · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move ·
+      <kbd>Q</kbd><kbd>E</kbd> down/up · click a camera to jump · <kbd>Esc</kbd> deselect
+    </footer>
+
+    <dialog id="about">
+      <h2>What am I looking at?</h2>
+      <p>
+        A 3D Gaussian Splatting reconstruction of a robot manipulation scene, built from a single
+        ~4-minute video (9 robot episodes spliced together). Camera poses come from
+        Structure-from-Motion (COLMAP); the moving robot arm was segmented with SAM2 and excluded
+        from training, so it is absent from the reconstruction.
+      </p>
+      <p>
+        Colored pyramids are the cameras the robot actually recorded from. Click one to jump to it
+        and compare the render with the real photo. Reference cameras (white rim) also show four
+        novel viewpoints, each with an image imagined by a diffusion model (ZeroNVS) from the
+        reference photo alone.
+      </p>
+      <p>
+        The camera only ever drove <em>toward</em> the table, so views far to the side of the
+        recorded paths are poorly constrained: expect floaters there (the <em>overview</em> shows
+        them). The badge in the corner shows how far you are from any recorded viewpoint.
+      </p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

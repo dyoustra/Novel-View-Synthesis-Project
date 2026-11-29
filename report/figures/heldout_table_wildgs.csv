@@ -1,0 +1,7 @@
+run,subset,n,psnr_masked,ssim_masked,lpips_masked,psnr,ssim,lpips
+gs-arm@baseline,own,17,31.3423,0.9168,0.1381,17.5910,0.8616,0.1991
+gs-arm@c4_global,own,31,31.1266,0.9327,0.1118,19.0209,0.8851,0.1632
+wildgs@c4_global,own,31,27.1589,0.8978,0.1498,18.4401,0.8591,0.1987
+gs-arm@baseline,common_17,17,31.3423,0.9168,0.1381,17.5910,0.8616,0.1991
+gs-arm@c4_global,common_17,17,31.6546,0.9329,0.1034,17.7852,0.8754,0.1685
+wildgs@c4_global,common_17,17,27.9722,0.9003,0.1335,17.6045,0.8535,0.1955

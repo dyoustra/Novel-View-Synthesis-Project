@@ -1,0 +1,9 @@
+run,subset,n,psnr_masked,ssim_masked,lpips_masked,psnr,ssim,lpips
+gs-arm@baseline,own,17,31.3423,0.9168,0.1381,17.5910,0.8616,0.1991
+gs-arm@c4_incremental,own,31,30.8196,0.9261,0.1245,18.7708,0.8790,0.1756
+gs-arm@c4_global,own,31,31.1266,0.9327,0.1118,19.0209,0.8851,0.1632
+gs-arm@c4_global_vgc,own,31,30.7621,0.9191,0.1328,18.5750,0.8709,0.1843
+gs-arm@baseline,common_17,17,31.3423,0.9168,0.1381,17.5910,0.8616,0.1991
+gs-arm@c4_incremental,common_17,17,31.7811,0.9301,0.1110,17.5911,0.8727,0.1761
+gs-arm@c4_global,common_17,17,31.6546,0.9329,0.1034,17.7852,0.8754,0.1685
+gs-arm@c4_global_vgc,common_17,17,31.8339,0.9324,0.1055,17.7340,0.8736,0.1715

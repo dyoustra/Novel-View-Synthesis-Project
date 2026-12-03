@@ -22,3 +22,4 @@ web/dist/
 web/.cache/
 web/public/data/
 web/.wrangler/
+!report/figures/pipeline_thumbs/*.png

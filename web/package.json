@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name nvs-viewer"
+    "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {
     "@sparkjsdev/spark": "^2.4.0",

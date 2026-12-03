@@ -1,0 +1,11 @@
+// Cloudflare Workers static assets (Cloudflare folded Pages into Workers; `wrangler pages`
+// now delegates here). Serves dist/ at nvs.dannyyoustra.com only (no *.workers.dev URL).
+// public/_headers carries over: X-Robots-Tag noindex keeps the site unlisted.
+{
+  "name": "nvs-viewer",
+  "compatibility_date": "2026-11-27",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "nvs.dannyyoustra.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

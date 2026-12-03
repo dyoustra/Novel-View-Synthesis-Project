@@ -24,7 +24,7 @@ smaller but visibly degraded (22-25 dB). Never deploy the `.ply` (Cloudflare lim
 npm install
 npm run dev                       # or: npm run build && npx vite preview --host 127.0.0.1
 node scripts/screenshot.mjs "http://127.0.0.1:4173/#frame=19" /tmp/shot.png   # headless check
-npm run deploy                    # Cloudflare Pages project nvs-viewer (needs `npx wrangler login`)
+npm run deploy                    # Workers static assets -> nvs.dannyyoustra.com (wrangler.jsonc; needs `npx wrangler login`)
 ```
 Deep links: `#frame=<n>` opens at recorded frame n. `?splat=<file>` loads another file from
 `data/` (local comparisons only).

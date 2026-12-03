@@ -67,9 +67,13 @@ ready, the email links it.
 
 ## 5. Deployment
 
-- Cloudflare Pages project `nvs-viewer`: `npx wrangler pages deploy web/dist`.
-- One-time by Danny: `! npx wrangler login` (interactive); add the custom domain
-  `nvs.dannyyoustra.com` to the Pages project (dashboard, or Claude via wrangler/API if possible).
+**Live (2026-12-03): https://nvs.dannyyoustra.com** (unlisted; noindex verified on every response).
+- Cloudflare folded Pages into Workers (`wrangler pages project create` now delegates to Workers
+  and failed), so this uses **Workers static assets** instead: `web/wrangler.jsonc` serves
+  `dist/` with a `custom_domain` route (wrangler created the DNS record itself);
+  `workers_dev` and preview URLs are off, so there's exactly one URL. `_headers` still applies.
+- Deploy: `cd web && npm run deploy` (build + `wrangler deploy`). One-time `npx wrangler login`
+  done by Danny.
 
 ## 6. Verification
 

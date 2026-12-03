@@ -63,10 +63,10 @@ box(0.15, yT, 2.35, hT, "Input video", "237 s, 30 fps, 480×480\n9 robot episode
 box(2.85, yT, 2.35, hT, "01 Frame selection", "sharpest frame per\ntime bin → 250 frames\n(≈1 per second)\n\nepisode labels from\ncut detection", MAIN, FILL_MAIN)
 box(5.55, yT, 2.85, hT, "03 Camera poses (SfM)", "COLMAP 4.2.1: SIFT →\nexhaustive matching → global\nmapper → all 250 poses", MAIN, FILL_MAIN, "sfm.png")
 box(8.75, yT, 2.85, hT, "04 3D Gaussian Splatting", "gsplat, 30k steps; arm pixels\nexcluded from the loss", MAIN, FILL_MAIN, "render.png")
-hE = 1.3
+hE = 1.2
 box(11.95, yT + hT - hE, 3.9, hE, "05 Held-out evaluation", "31 held-out frames, all 9 episodes\nPSNR / SSIM / LPIPS",
     MAIN, FILL_MAIN, extra=("computed outside the arm masks", MASK))
-box(11.95, yT, 3.9, hT - hE - 0.15, "06 Novel views", "25 references × 4 camera moves", MAIN, FILL_MAIN, "novel_strip.png", thumb_h=0.55)
+box(11.95, yT, 3.9, hT - hE - 0.15, "06 Novel views", "25 references × 4 camera moves", MAIN, FILL_MAIN, "novel_strip.png", thumb_h=0.45)
 
 mid = yT + hT / 2
 for x0, x1 in [(2.5, 2.85), (5.2, 5.55), (8.4, 8.75)]:

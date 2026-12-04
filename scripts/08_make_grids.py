@@ -48,9 +48,12 @@ def main() -> None:
     p.add_argument("--runs", nargs="+", required=True)
     p.add_argument("--out", default="outputs/comparisons")
     p.add_argument("--rows-per-sheet", type=int, default=6)
+    p.add_argument("--labels", nargs="+", help="column titles, one per run (default: run dir names)")
     args = p.parse_args()
 
     runs = [Path(r) for r in args.runs]
+    labels = args.labels or [r.name.replace("gs-arm@", "") for r in runs]
+    assert len(labels) == len(runs), "need one --labels entry per run"
     metrics = {r: json.loads((r / "eval/metrics.json").read_text()) for r in runs}
     per = {r: {row["name"]: row for row in metrics[r]["per_image"]} for r in runs}
     names = sorted(set().union(*per.values()))
@@ -69,8 +72,8 @@ def main() -> None:
                 w.writerow([r.name, subset, len(rows)] + [f"{np.mean([x[k] for x in rows]):.4f}" for k in KEYS])
     print((out / "heldout_table.csv").read_text())
 
-    header = [label(np.zeros((0, TILE, 3), np.uint8), "GT (arm outlined)", top=True)]
-    header += [label(np.zeros((0, TILE, 3), np.uint8), r.name.replace("gs-arm@", ""), top=True) for r in runs]
+    header = [label(np.zeros((0, TILE, 3), np.uint8), "real frame (arm outlined)", top=True)]
+    header += [label(np.zeros((0, TILE, 3), np.uint8), lab, top=True) for lab in labels]
     for s in range(0, len(names), args.rows_per_sheet):
         rows = []
         for n in names[s : s + args.rows_per_sheet]:

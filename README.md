@@ -7,7 +7,7 @@ The pipeline segments the arm with SAM2, recovers all 250 camera poses with COLM
 excluded from the loss, then renders 25 reference frames × 4 novel viewpoints. Optional
 comparisons: `wild-gaussians` (no masks) and ZeroNVS (single-image diffusion).
 
-- **Report:** `report/REPORT.md` (build the PDF with `report/build.sh`)
+- **Report:** [`report/report.pdf`](report/report.pdf) (source `report/REPORT.md`; rebuild with `report/build.sh`)
 - **Interactive viewer** of the final reconstruction: <https://nvs.dannyyoustra.com>
 - **Headline result:** 31.1 dB PSNR / 0.933 SSIM / 0.112 LPIPS on 31 held-out frames, measured
   outside the arm mask
@@ -56,73 +56,22 @@ Each tool gets its own conda environment because their CUDA versions conflict.
 
 ## Run
 
-Run from the repo root. The comment on each stage says which env to activate.
-
-**Core pipeline** (produces the report's main results and the 25 × 4 novel views):
-
 ```bash
-# [nvs] 01: ~250 sharp, evenly spaced frames; 01b: map frames to timestamps + episodes
-python scripts/01_extract_frames.py --video input/nvs_example_input_video.mp4 --out data/frames
-python scripts/01b_frame_manifest.py --video input/nvs_example_input_video.mp4 \
-    --frames data/frames --out data/frames_manifest.csv
-
-# [nvs] 02: SAM2 arm masks from 10 clicks on seed frame 85, propagated both directions
-python scripts/02_make_masks.py --frames data/frames --out masks \
-    --ckpt third_party/sam2/checkpoints/sam2_hiera_large.pt --cfg sam2_hiera_l.yaml \
-    --seed-frame 85 \
-    --points 12,270 50,230 100,160 171,153 195,196 212,191 222,182 229,236 263,330 324,281 \
-    --labels 1 1 1 1 1 1 1 1 1 1
-
-# [colmap4] 03a: SfM with arm-masked features, exhaustive matching, and three mappers
-scripts/03a_sfm_experiment.sh data/frames masks sfm/c4
-
-# [nvs] 09: shared held-out (31) and reference (25) frame lists, stratified by episode
-python scripts/09_select_frames.py --models sfm/c4/incremental sfm/c4/global sfm/c4/global_vgc
-
-# [nvs] 04: train gsplat on the global-mapper poses, arm masked out of the loss
-python scripts/04_train_gsplat.py --data sfm/c4/global --out "outputs/gs-arm@c4_global" \
-    --masks masks --heldout data/heldout.txt --device 0
-
-# [nvs] 05: held-out metrics (masked + full-image) and comparison sheets
-python scripts/05_eval_heldout.py --data sfm/c4/global \
-    --ckpt "outputs/gs-arm@c4_global/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@c4_global/eval"
-python scripts/08_make_grids.py --runs "outputs/gs-arm@c4_global" --out outputs/comparisons
-
-# [nvs] 06: 25 references × 4 novel views (plus a quality-vs-distance sweep)
-python scripts/06_render_novel.py --data sfm/c4/global --preset deliverable \
-    --ckpt "outputs/gs-arm@c4_global/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@c4_global/novel"
-python scripts/06_render_novel.py --data sfm/c4/global --preset sweep \
-    --ckpt "outputs/gs-arm@c4_global/ckpts/ckpt_29999_rank0.pt" --out "outputs/gs-arm@c4_global/novel_sweep"
+scripts/run_pipeline.sh      # core: frames -> masks -> camera poses -> 3DGS -> metrics -> novel views (~15 min)
+scripts/run_comparisons.sh   # optional: wild-gaussians (~1 h) and ZeroNVS; skips any env you didn't install
 ```
 
-**Optional comparisons:**
+The scripts switch conda envs themselves. Each stage is a standalone script in `scripts/`;
+open the run scripts for the exact commands.
 
-```bash
-# wild-gaussians (no masks): [nb] train, [nb] undistort masks to its cameras, [nvs] evaluate
-python scripts/04_train_wildgs.py --data sfm/c4/global --heldout data/heldout.txt \
-    --out "outputs/wildgs@c4_global" --device 0
-mkdir -p /tmp/wgp && tar xzf "outputs/wildgs@c4_global/train/predictions-70000.tar.gz" -C /tmp/wgp
-python scripts/nb_undistort_masks.py --data "outputs/wildgs@c4_global/dataset" --pred /tmp/wgp \
-    --out "outputs/wildgs@c4_global/masks_undistorted"
-python scripts/05b_eval_predictions.py --pred /tmp/wgp \
-    --masks "outputs/wildgs@c4_global/masks_undistorted" --out "outputs/wildgs@c4_global/eval"
-python scripts/08_make_grids.py --runs "outputs/gs-arm@c4_global" "outputs/wildgs@c4_global" \
-    --labels "ours: 3DGS + arm masks" "wild-gaussians (no masks)" --out outputs/comparisons_final
-
-# [zeronvs] ZeroNVS: sample the diffusion model for the same references and target cameras
-python scripts/07_run_zeronvs.py --novel "outputs/gs-arm@c4_global/novel" --out outputs/zeronvs
-
-# [nvs] first-attempt SfM for comparison (COLMAP 3.11 from `conda install -c conda-forge colmap`,
-# sequential matching; registers ~140/250 frames)
-scripts/03_run_colmap.sh data/frames masks colmap
-# [colmap4] SfM statistics (registration, reprojection error, per-episode coverage)
-python scripts/03c_sfm_stats.py --sfm sfm/c4 --out outputs/sfm_stats.csv
-
-# [nvs] web viewer data; build and deploy steps are in web/README.md
-python scripts/10_export_web.py --data sfm/c4/global \
-    --ckpt "outputs/gs-arm@c4_global/ckpts/ckpt_29999_rank0.pt" \
-    --novel "outputs/gs-arm@c4_global/novel" --zeronvs outputs/zeronvs --out outputs/web_export
-```
+| Stage | Script | What it does |
+|---|---|---|
+| 01 | `01_extract_frames.py`, `01b_frame_manifest.py` | ~250 sharp frames, labeled by episode |
+| 02 | `02_make_masks.py` | SAM2 arm masks from 10 clicks on frame 85 |
+| 03 | `03a_sfm_experiment.sh` | COLMAP 4 camera poses (arm-masked features, exhaustive matching, global mapper) |
+| 04 | `04_train_gsplat.py` | 3DGS training with arm pixels excluded from the loss |
+| 05 | `05_eval_heldout.py` | PSNR / SSIM / LPIPS on 31 held-out frames, outside the arm mask |
+| 06 | `06_render_novel.py` | 25 references × 4 novel views |
 
 ## Outputs
 

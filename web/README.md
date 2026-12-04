@@ -1,7 +1,7 @@
 # Web viewer
 
 Interactive viewer for the final reconstruction (`gs-arm@c4_global`), built with three.js +
-[Spark](https://sparkjs.dev). Spec: `../WEB_VIEWER_SPEC.md`. Unlisted (noindex) by design.
+[Spark](https://sparkjs.dev). Unlisted (noindex) by design.
 
 ## Data (regenerate after retraining)
 On the GPU box (`nvs` env), from the repo root:

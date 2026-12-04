@@ -153,12 +153,6 @@ GOAL: one main table, the arm-removal figure, one novel-view sheet, and the two 
 All 25 x 4 views go in Appendix A.
 -->
 
-<!--
-RECONSTRUCTION (2-3 sentences, no table): a first attempt (COLMAP 3.11, sequential matching)
-registered 140/250 frames in 3 pieces, missing episodes 0-4 almost entirely; the final setup
-registers all 250 in one model (camera plot). The failure is analyzed in (c).
--->
-
 ![Final camera poses: top view (left) and side view (right); arrows show viewing direction.
 Episodes approach the table from different directions, which is what makes joint
 reconstruction possible. All cameras lie on one plane (fixed-height robot camera).](figures/fig_cameras_final.png)
@@ -172,12 +166,12 @@ MAIN TABLE: key points to make in prose
 - Footnote: two other COLMAP 4 mapper variants scored within ~0.4 dB (30.8 and 30.8 dB).
 FACTS: figures/heldout_table_sfm.csv, figures/heldout_table_wildgs.csv
 -->
+## Quantitive Comparison: `gsplat` 3DGS vs `wild-gaussians`
 
-| Method (metrics outside the arm mask) | Held-out frames | PSNR ↑ | SSIM ↑ | LPIPS ↓ | On the 17 shared frames: PSNR / LPIPS |
-|---|---|---|---|---|---|
-| 3DGS + masks, first-attempt SfM | 17 | 31.34 | 0.917 | 0.138 | 31.34 / 0.138 |
-| **3DGS + masks, final SfM** | **31** | **31.13** | **0.933** | **0.112** | **31.65 / 0.103** |
-| wild-gaussians (no masks), final SfM | 31 | 27.16 | 0.898 | 0.150 | 27.97 / 0.134 |
+| Method (metrics outside the arm mask) | Held-out frames | PSNR ↑ | SSIM ↑ | LPIPS ↓ |
+|---|---|---|---|---|
+| **`gsplat` + arm masks** | **31** | **31.13** | **0.933** | **0.112** |
+| `wild-gaussians`, no masks | 31 | 27.16 | 0.898 | 0.150 |
 
 ![Held-out frames from episodes 1-3, masked PSNR under each. The arm is removed and the table
 and bottle it hid are filled in from other views; the first attempt never registered these
@@ -187,109 +181,35 @@ frames.](figures/fig_heldout_ep1-3.png)
 right 0.08, left 0.08, right 0.15, and forward 0.15 + right 0.05 (fractions of the look-at
 distance).](figures/fig_novel_deliverable_00.png)
 
-<!--
-COMPARISONS (a few sentences each)
-- wild-gaussians: removes the arm too, but leaves a faint haze where the arm usually is and a
-  doubled, ghosted goblet: the object the gripper keeps reaching for looks partly transient to
-  it. Masks encode WHICH object is transient; the price is human annotation (SAM2 clicks).
-- ZeroNVS: the opposite failure mode from 3DGS. Never smears and always looks clean, but it
-  keeps the arm (it's in the input image, so it renders the robot from the new viewpoint),
-  invents details (ref 110's bottle becomes a crumpled shape), often moves the camera less
-  than requested, and its views aren't consistent with each other. 3DGS is faithful where
-  observed but smears off the robot's path. Full ZeroNVS (score distillation into one NeRF) is
-  designed to combine the two.
--->
+### Qualitative Comparisons
+`wild-gaussians` does a good job of removing nearly the entire arm, but leaves a faint haze where the arm usually is and a much more hazy, transient, almost ghosted goblet. The lack of a precise, human-defined mask on which exact object is transient shows especially for non-transient objects overlapping with transient ones that should be masked by SAM2.
+
+`ZeroNVS` looks like a diffusion model. It doesn't suffer from the same gaussian-induced smearing and the objects look well-defined given the quality, but inconsistent hallucinated details of the background floor, wall, lighting, and the objects on the table are much more common. It's more capable of large camera transformations from source frames without devolving into gaussian smears, but is more unfaithful to the original training views.
 
 ![wild-gaussians vs. masks on held-out frames: note the haze and the ghosted goblet.](figures/fig_wildgs_vs_masks.png)
 
 ![Same references and target cameras: 3DGS vs. ZeroNVS (direct diffusion sampling).](figures/fig_3dgs_vs_zeronvs.png)
 
-# (c) Failure cases
+# Failure cases
 
-<!--
-GOAL: four main failures, each as WHAT you see -> WHY -> the TEST you ran. The tests are the
-point: they show you can tell a hypothesis from a conclusion. Then two one-liners.
--->
+**SfM fragmentation (first attempt).**
 
-**1. SfM fragmentation (first attempt).**
+I originally ran COLMAP 3.11 with sequential, *not* global, matching. It seemed the standard pipeline according to the repo's documentation. However, sequential matching only registered 140/250 frames, completely leaving out the first two episodes in frames 0-1. I was using a tool that I didn't fully understand, but that failure taught me about how the hard-cut episodic structure of the video content wasn't compatible with a sequential matching algorithm. Additionally, forward-only motion over a flat table didn't carry much depth information for those initial frames. I was forced to look more deeply into how COLMAP works, conceptually, after which I toyed around with some run options like the triangulation angle before realizing that an exhaustive matching would register all 250 frames.
 
-<!--
-WHAT: COLMAP 3.11 with sequential matching registered 140/250 frames in 3 models; frames 0-70
-(episodes 0-1) never registered.
-WHY: hard cuts break sequential matching, and forward-only motion over a near-flat table means
-most frame pairs carry almost no depth information, so COLMAP's incremental mapper never finds
-a starting pair with a >=16 degree triangulation angle.
-TESTS (one variable at a time, same database): lowering that angle to 8 degrees made it worse
-(141 -> 2 frames); relaxing the forward-motion limit changed nothing; exhaustive matching on a
-clean database registered all 250. (An earlier exhaustive attempt had collapsed to 2 frames and
-was blamed on repetitive floor texture; the evidence points to stale matches in a reused
-database instead.)
-CHECK: what is a triangulation angle, and why does incremental SfM need a good starting pair?
--->
+**Off-path views and smearing**
 
-**2. Off-path views: "billboard" floaters.**
-
-<!--
-WHAT: sideways moves produce smears (+-0.30 broke down almost everywhere), and in a distance
-sweep some references look WORSE at small offsets than at large ones.
-TEST: the exact reference pose renders clean, and so does a forward move, but a 0.05
-sideways move shows a large smear. Rejected hypothesis: floaters hidden inside the arm mask
-(the exact-pose render is clean in the arm region).
-WHY (interpretation): with few frames per episode, all moving forward, 3DGS can explain each
-training view with Gaussians near the camera that only line up from that line of sight
-(overfitting in 3D). Held-out frames share that line of sight, so held-out metrics miss it.
--->
+When creating novel views for this report, I first tried some greater offsets from the SfM-known camera poses. I noticed that, especially for large horizontal camera translations, the render would look terrible with a lot of smearing. At first, I thought it likely had to do with issues in my arm mask, as there was a good amount of white smear being rendered. I now believe that the small frame sample size per episode, combined with repetitive small forward movement, caused the 3D gaussians to overfit that specific camera path. Sideways translations miss that line of sight.
 
 ![Same references at the exact pose, right 0.05, back 0.05, and forward 0.05: clean at the
 exact pose and moving forward, smeared after a small sideways move.](figures/fig_billboard_test.png)
 
-**3. Regions the arm always hid.**
-
-<!--
-WHAT: in episode-8 close-ups, a dark region appears on the left after a small sideways move
-(Appendix A, last sheet, view 1).
-WHY: the arm covers that part of the frame in every close-up, so no training camera ever saw
-the floor behind it. Masking removes the arm but can't create unseen content; that's what
-generative priors (like ZeroNVS) are for.
--->
-
-**4. Far "start of episode" views.**
-
-<!--
-WHAT: the first frame of each episode (a far view) fills with floaters (11.9-13.4 dB in an
-earlier unmasked test), though the layout is correct (Appendix C).
-WHY: each episode spends only ~1-2 s far from the table, so there are few training views
-there; floaters placed for the close-ups sit in the far views' line of sight.
-NOTE: the held-out set deliberately skips episode first frames (scarce training data), so the
-31.1 dB average doesn't include this weakness. Say so.
--->
-
-<!--
-TWO ONE-LINERS
-- Auto-exposure: frame 75 scores 19.1 dB but its geometry is right. The render is uniformly
-  ~10% darker (pose error < 0.1 px); removing the brightness offset gives 27.4 dB. Only 2/31
-  frames are affected, but per-image brightness correction would lift the average to
-  32.8 dB (upper bound).
-- Lowest reprojection error != best model: one SfM variant had the lowest error (0.62 px) but
-  placed one camera ~25x too far away, which inflated gsplat's scene scale ~9x; it scored worst
-  of the final-pipeline variants downstream.
--->
-
-# (d) Limitations and how to address them
+# Limitations
 
 One key limitation was the fact that nearly all of the movement in the source video was forward view movement. Because there's not much more marginal information gained by a camera move forward from the previous frame, I found that a lot of the valuable SfM information came from episode changes rather than forward movement or arm manipulation. (how to address?)
 
 The arm never truly picked up and moved the bottle or the goblet, but it did nudge both of them and modify their position and rotation for a few frames at a time. This fuzzed the 3D position of these objects slightly. This could be addressed by manually excluding these manipulation frames from SfM feature extraction.
 
 We can't see the robot, as it's fully masked away! (how to address)
-<!--
-GOAL: compact list, limitation -> what it causes -> fix. 4-6 bullets.
-1. Unseen regions behind the arm (-> failure 3): generative priors, e.g. full ZeroNVS (score
-   distillation) or diffusion inpainting of the 3DGS renders.
-2. Exposure changes: per-image appearance embeddings (as in wild-gaussians) or gsplat's
-   appearance/bilateral-grid options.
-3. Evaluation measures interpolation along the robot's path; large moves are judged only by eye.
--->
 
 # Conclusion
 

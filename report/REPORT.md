@@ -58,10 +58,14 @@ CHECK
 - Why remove the arm instead of reconstructing it?
 -->
 
+Given a ~4 minute video of a robot arm moving and manipulating objects on a table, I worked to render new scene images from camera viewpoints not originally portrayed in the source content. My Novel View Synthesis (NVS) pipeline first estimated camera poses from the source content, fitted a 3D scene representation, applied slight offsets to the estimated camera positions of certain frames, and rendered the scene from that perspective.
+
+The source video is a montage of 9 distinct episode with hard cuts. The camera position relative to the robot arm remains constant, as it is mounted directly behind the arm in every episode. Each episode mostly contains some forward motion to start, some slight sideways motion and/or rotation, and ends with arm manipulation. Although the arm occasionally touches the goblet/bottle on the table, they are never significantly moved, meaning we didn't have to mask those objects out of the 3D representation.
+
 ![First frame of each of the 9 episodes: each starts at a different distance and direction,
 then drives toward the table.](figures/fig_episodes.png)
 
-# (a) Approach
+# Approach
 
 <!--
 GOAL: describe the FINAL pipeline so someone could re-implement it: one figure, one short
@@ -69,72 +73,38 @@ paragraph per stage. The debugging history (first attempt, 8-degree test, GLOMAP
 not here. Stage numbers match scripts/0N_*.py; mention the repo once.
 -->
 
+The task spec presented two different recommended directions, and I was curious to explore both paths and see how they both performed on this example. As such, the pipeline splits halfway through depending on whether you'd like to use traditional the 3D gaussian space representaion method or diffusion-based ZeroNVS to generate your novel views.
+
+The source video is first broken down via ffmpeg into clear discrete frames, around one per second. Then I chose a seed frame where the entire robot arm and hand was large, in frame, and clearly visible. Then, by manually marking coordinates `12,270 50,230 100,160 171,153 195,196 212,191 222,182 229,236 263,330 324,281`, I handed off the single-frame mask to Meta's video segmentation model SAM2. It segmented the object bounded by my coordinates and tracked it across the rest of the frames (in both directions from the seed frame `85`).
+![Seed coordinates for arm mask](figures/fig_sam2_clicks.png)
+
+We then use this mask in two steps: first, by excluding the arm from the next Structure from Motion (SfM) step, where 3D camera poses are derived from the video frames by identifying and matching common features across multiple overlapping 2D images. The arm is excluded from these features. I decided to exhaustively match every pair of frames to find better links across hard cuts between episodes, as similar positions sometimes showed up at far-apart timestamps in the source video. The global mapper, built into COLMAP 4.2.1 as GLOMAP then solves all rotations, then (X,Y,Z) positions, at once. This prevented a dependency on a "good" starting pair of frames. SfM coordinates are then combined with (R,G,B) pixel data to dorm dense 3D color point clouds.
+
+Second, the mask then excludes the only (significantly) moving object throughout the entire video from 3D Gaussian Splatting (3DGS) via `gsplat`, giving us the shape and orientation of our scene. I held out 31 frames across all 9 episodes from the training set for later comparison. My initial attempt to run `gsplat` without an arm mask resulted in a white haze (Appendix C). Out of my own interest, I decided to also try the `wild-gaussians` framework, which takes the raw SfM camera poses without the SAM2 arm mask, automatically learning which pixels are transient.
+
+From there, it's just a matter of rendering views from different coordinats than those provided by the SfM source frames. I compared the synthesized view output with 3 separate metrics: PSNR, SSIM, and LPIPS, out of curiosity how neural network activation difference might differ from raw pixel difference. The masked arm pixels are directly inserted into the render to prevent error from the masked out arm.
+
 ![Pipeline. Arm masks (dashed) are used in three places: SfM feature extraction, the 3DGS
 training loss, and evaluation. Bold: our method; light: comparison baselines.
 TODO: draw (TikZ or draw.io).](figures/fig_pipeline.png)
 
-## Frames and arm masks
+## Camera poses (Structure-from-Motion) DONE
 
 <!--
 KEY IDEAS
-- Frame selection: blurry frames give bad feature matches. Score sharpness by the variance of
-  the Laplacian (an edge-strength measure); keep the sharpest frame in each of 250 evenly
-  spaced time bins (~1 per second). Tag each frame with its episode (ffmpeg cut detection).
-- Arm masks: SAM2 [@ravi2024sam2] segments an object from a few clicks and tracks it through a
-  video. One seed frame (85), 10 clicks on the arm, tracked forward AND backward.
-FACTS
-- 250 frames; masks cover up to ~20% of a frame in close-ups (21% in frames 83/92).
-CHECK
-- Why wouldn't sampling more frames fix the reconstruction problem? (closer frames = even less
-  sideways motion between them)
-- Where are the masks used? (three places)
--->
-
-## Camera poses (Structure-from-Motion)
-
-<!--
-KEY IDEAS
-- SfM [@schoenberger2016sfm]: detect SIFT features in every frame -> match features between
-  frame pairs and check the matches are geometrically consistent -> solve for every camera's
-  pose plus a sparse 3D point cloud.
-- Masks go into feature extraction, so no features land on the moving arm.
-- Exhaustive matching (every pair of frames, ~31k pairs) instead of sequential (each frame vs
-  its ~10 neighbors): sequential can't link across hard cuts; exhaustive finds that different
-  episodes saw the same table.
-- Global mapper (COLMAP 4.2.1's built-in GLOMAP [@pan2024glomap]): solves all rotations, then
-  all positions at once, so it doesn't depend on finding a good "starting pair" of frames.
-FACTS
 - CPU SIFT, ~549 features per frame; 13,643 verified frame pairs.
 - Result: all 250 frames in one model, 2,223 3D points, reprojection error 0.74 px,
   focal length 517/510 px (~50 degree field of view).
 - All cameras lie on one plane (3rd principal component = 0.4% of the 1st), as they must for
   a fixed-height camera on a wheeled robot: evidence the poses are right that doesn't depend
   on any metric we chose.
-CHECK
-- What is reprojection error? Why isn't the lowest one automatically the best model? (see (c))
-- Why does a global mapper avoid the "No good initial image pair" failure?
 -->
 
-## 3D Gaussian Splatting with a masked loss
+## 3D Gaussian Splatting with a masked loss DONE
 
 <!--
-KEY IDEAS
-- 3DGS [@kerbl2023gaussians]: the scene is ~600k semi-transparent colored 3D Gaussians,
-  initialized from the SfM points and optimized so renders match the training photos
-  (loss = 0.8 L1 + 0.2 (1 - SSIM)); Gaussians are split/cloned/pruned as training goes.
-  Implementation: gsplat [@ye2024gsplat], 30k steps.
-- Masked loss: before computing the loss, arm pixels in the render are replaced by the real
-  pixels, so those pixels have zero error and send zero gradient, for both L1 and SSIM. The
-  model is never asked to explain the arm. (Simply multiplying the loss by the mask doesn't
-  work for SSIM, which compares windows and returns one number per image.)
-- Detail worth one sentence: gsplat undistorts images before training, so the masks go
-  through the identical undistortion (nearest-neighbor) to stay aligned.
-- Without masks (first attempt), the moving arm became a white haze (Appendix C).
 FACTS
 - 219 training / 31 held-out frames; ~6 min on an RTX 3080 Ti; ~620k Gaussians.
-CHECK
-- Why does a moving object become "haze" in an unmasked model?
-- What can masking NOT do? (fill in regions the arm always covered; see (c))
 -->
 
 ## Novel views
@@ -148,9 +118,6 @@ KEY IDEAS
 - 4 views: right 0.08, left 0.08, right 0.15, forward 0.15 (+ right 0.05). Forward is the
   best-supported direction because the robot itself drove forward.
 - 25 references: >=2 per episode, none held out.
-CHECK
-- Why scale offsets by the look-at distance?
-- Why does forward render better than sideways for this capture?
 -->
 
 ## Evaluation and comparison methods
@@ -179,7 +146,7 @@ CHECK
 - Reconstruction vs. generation: what's the fundamental difference?
 -->
 
-# (b) Results
+# Results
 
 <!--
 GOAL: one main table, the arm-removal figure, one novel-view sheet, and the two comparisons.
@@ -310,21 +277,18 @@ TWO ONE-LINERS
 
 # (d) Limitations and how to address them
 
+One key limitation was the fact that nearly all of the movement in the source video was forward view movement. Because there's not much more marginal information gained by a camera move forward from the previous frame, I found that a lot of the valuable SfM information came from episode changes rather than forward movement or arm manipulation. (how to address?)
+
+The arm never truly picked up and moved the bottle or the goblet, but it did nudge both of them and modify their position and rotation for a few frames at a time. This fuzzed the 3D position of these objects slightly. This could be addressed by manually excluding these manipulation frames from SfM feature extraction.
+
+We can't see the robot, as it's fully masked away! (how to address)
 <!--
 GOAL: compact list, limitation -> what it causes -> fix. 4-6 bullets.
-1. Narrow, forward-only coverage (-> failures 2, 4): monocular depth priors; opacity/scale
-   regularization against floaters; sparse-view 3DGS (FSGS [@zhu2024fsgs], DNGaussian
-   [@li2024dngaussian]); more frames from the approach phase of each episode.
-2. Unseen regions behind the arm (-> failure 3): generative priors, e.g. full ZeroNVS (score
+1. Unseen regions behind the arm (-> failure 3): generative priors, e.g. full ZeroNVS (score
    distillation) or diffusion inpainting of the 3DGS renders.
-3. Masks need human annotation: combine masks for the arm with learned uncertainty for
-   everything else.
-4. Exposure changes: per-image appearance embeddings (as in wild-gaussians) or gsplat's
+2. Exposure changes: per-image appearance embeddings (as in wild-gaussians) or gsplat's
    appearance/bilateral-grid options.
-5. Evaluation measures interpolation along the robot's path; large moves are judged only by eye.
-6. The robot is removed, not rendered: the literal task asks for "images of the robot". Doing
-   that needs a dynamic/articulated model (e.g. Gaussians driven by the robot's joint states),
-   a natural follow-up.
+3. Evaluation measures interpolation along the robot's path; large moves are judged only by eye.
 -->
 
 # Conclusion

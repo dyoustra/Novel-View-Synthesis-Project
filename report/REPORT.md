@@ -14,7 +14,7 @@ The source video is a montage of 9 distinct episodes with hard cuts. The camera 
 An interactive viewer of the reconstruction, where you can click any recorded camera and compare the render with the real frame, is at <https://nvs.dannyyoustra.com>.
 
 ![First frame of each of the 9 episodes: each starts at a different distance and direction,
-then drives toward the table.](figures/fig_episodes.png)
+then drives toward the table.](figures/fig_episodes.png){width=42%}
 
 # Approach
 
@@ -26,8 +26,12 @@ not here. Stage numbers match scripts/0N_*.py; mention the repo once.
 
 The task spec presented two different recommended directions, and I was curious to explore both paths and see how they both performed on this example. As such, the pipeline splits halfway through depending on whether you'd like to use the traditional 3D Gaussian representation or diffusion-based ZeroNVS [@sargent2024zeronvs] to generate your novel views.
 
+![Pipeline. Arm masks (magenta, dashed) are used in three places: SfM feature extraction, the
+training loss, and evaluation. Gray dashed boxes are the comparison baselines.](figures/fig_pipeline.png){width=100%}
+
 The source video is first broken down into clear discrete frames, around one per second, keeping the sharpest frame in each time window (episode boundaries come from ffmpeg's scene-cut detection). Then I chose a seed frame where the entire robot arm and hand was large, in frame, and clearly visible. Then, by manually marking coordinates `12,270 50,230 100,160 171,153 195,196 212,191 222,182 229,236 263,330 324,281`, I handed off the single-frame mask to Meta's video segmentation model SAM2 [@ravi2024sam2]. It segmented the object bounded by my coordinates and tracked it across the rest of the frames (in both directions from the seed frame `85`).
-![Seed coordinates for arm mask](figures/fig_sam2_clicks.png)
+
+![Seed coordinates for arm mask](figures/fig_sam2_clicks.png){width=70%}
 
 We then use this mask in two steps: first, by excluding the arm from the next Structure from Motion (SfM) step [@schoenberger2016sfm], where 3D camera poses are derived from the video frames by identifying and matching common features across multiple overlapping 2D images. The arm is excluded from these features. I decided to exhaustively match every pair of frames to find better links across hard cuts between episodes, as similar positions sometimes showed up at far-apart timestamps in the source video. The global mapper, built into COLMAP 4.2.1 as GLOMAP [@pan2024glomap], then solves all rotations, then (X,Y,Z) positions, at once. This prevented a dependency on a "good" starting pair of frames. SfM also triangulates a sparse, colored 3D point cloud, which initializes the 3D Gaussians.
 
@@ -35,34 +39,33 @@ Second, the mask then excludes the only (significantly) moving object throughout
 
 From there, it's just a matter of rendering views from different coordinates than those provided by the SfM source frames. I compared the synthesized view output with 3 separate metrics: PSNR, SSIM [@wang2004ssim], and LPIPS [@zhang2018lpips], out of curiosity how neural network activation difference might differ from raw pixel difference. During training, the render's pixels inside the arm mask are replaced with the real photo's pixels before computing the loss, so the arm contributes no error and is never learned. The metrics likewise ignore the masked pixels.
 
-![Pipeline. Arm masks (magenta, dashed) are used in three places: SfM feature extraction, the
-training loss, and evaluation. Gray dashed boxes are the comparison baselines.](figures/fig_pipeline.png)
-
 # Results
 
 ## Quantitative Comparison: `gsplat` 3DGS vs `wild-gaussians`
 
-| Method (metrics outside the arm mask) | Held-out frames | PSNR ↑ | SSIM ↑ | LPIPS ↓ |
-|---|---|---|---|---|
-| **`gsplat` + arm masks** | **31** | **31.13** | **0.933** | **0.112** |
-| `wild-gaussians`, no masks | 31 | 27.16 | 0.898 | 0.150 |
+| Method                     | Frames | PSNR ↑    | SSIM ↑    | LPIPS ↓   |
+|:---------------------------|:------:|:---------:|:---------:|:---------:|
+| **`gsplat` + arm masks**   | **31** | **31.13** | **0.933** | **0.112** |
+| `wild-gaussians`, no masks | 31     | 27.16     | 0.898     | 0.150     |
+
+Table: Held-out metrics, computed only on pixels outside the arm mask (31 frames across all 9 episodes).
 
 The masked `gsplat` model beats `wild-gaussians` on all three metrics, by about 4 dB in PSNR. The choice of SfM mapper mattered much less: two other COLMAP 4 mappers scored within 0.4 dB of the one used here.
 
 ![Held-out frames from episodes 1-3, masked PSNR under each. Ours removes the arm and fills in
 the table and bottle it hid from other views; wild-gaussians also removes the arm but leaves a
-faint haze where it usually is and a ghosted goblet.](figures/fig_heldout_ep1-3.png)
+faint haze where it usually is and a ghosted goblet.](figures/fig_heldout_ep1-3_wide.png){width=100%}
 
 ![Novel views for 5 of the 25 references (all 25 in Appendix A). Columns: real reference, then
 right 0.08, left 0.08, right 0.15, and forward 0.15 + right 0.05 (fractions of the look-at
-distance).](figures/fig_novel_deliverable_00.png)
+distance).](figures/fig_novel_deliverable_00.png){width=80%}
 
 ### Qualitative Comparisons
 `wild-gaussians` does a good job of removing nearly the entire arm, but leaves a faint haze where the arm usually is and a much more hazy, transient, almost ghosted goblet. The lack of a precise, human-defined mask on which exact object is transient shows especially for non-transient objects overlapping with transient ones that should be masked by SAM2.
 
 `ZeroNVS` looks like a diffusion model. It doesn't suffer from the same gaussian-induced smearing and the objects look well-defined given the quality, but inconsistent hallucinated details of the background floor, wall, lighting, and the objects on the table are much more common. It's more capable of large camera transformations from source frames without devolving into gaussian smears, but is more unfaithful to the original training views.
 
-![Same references and target cameras: 3DGS vs. ZeroNVS (direct diffusion sampling).](figures/fig_3dgs_vs_zeronvs.png)
+![Same references and target cameras: 3DGS vs. ZeroNVS (direct diffusion sampling).](figures/fig_3dgs_vs_zeronvs.png){width=100%}
 
 # Failure cases
 
@@ -71,14 +74,14 @@ distance).](figures/fig_novel_deliverable_00.png)
 I originally ran COLMAP 3.11 with sequential, *not* exhaustive, matching. It seemed the standard pipeline according to the repo's documentation. However, sequential matching only registered 140/250 frames, completely leaving out the first two episodes (frames 0-70). I was using a tool that I didn't fully understand, but that failure taught me about how the hard-cut episodic structure of the video content wasn't compatible with a sequential matching algorithm. Additionally, forward-only motion over a flat table didn't carry much depth information for those initial frames. I was forced to look more deeply into how COLMAP works, conceptually, after which I toyed around with some run options like the triangulation angle before realizing that exhaustive matching would register all 250 frames. Switching to COLMAP 4.2.1 and its global mapper then gave consistent camera intrinsics (the 3.11 runs estimated very different focal lengths for x and y).
 
 ![First attempt without loss masks: the moving arm is averaged into a white haze (left: real,
-right: render).](figures/fig_july_arm_haze.png)
+right: render).](figures/fig_july_arm_haze.png){width=55%}
 
 **Off-path views and smearing**
 
 When creating novel views for this report, I first tried some greater offsets from the SfM-known camera poses. I noticed that, especially for large horizontal camera translations, the render would look terrible with a lot of smearing. At first, I thought it likely had to do with issues in my arm mask, as there was a good amount of white smear being rendered. I now believe that the small frame sample size per episode, combined with repetitive small forward movement, caused the 3D gaussians to overfit that specific camera path. Sideways translations miss that line of sight.
 
 ![Same references at the exact pose, right 0.05, back 0.05, and forward 0.05: clean at the
-exact pose and moving forward, smeared after a small sideways move.](figures/fig_billboard_test.png)
+exact pose and moving forward, smeared after a small sideways move.](figures/fig_billboard_test.png){width=50%}
 
 # Limitations
 
@@ -88,15 +91,15 @@ The arm never truly picked up and moved the goblet, but it did nudge it and modi
 
 # Appendix A. All novel views (25 references x 4)
 
-![References 1-5](figures/fig_novel_deliverable_00.png)
+![References 1-5](figures/fig_novel_deliverable_00.png){width=80%}
 
-![References 6-10](figures/fig_novel_deliverable_01.png)
+![References 6-10](figures/fig_novel_deliverable_01.png){width=80%}
 
-![References 11-15](figures/fig_novel_deliverable_02.png)
+![References 11-15](figures/fig_novel_deliverable_02.png){width=80%}
 
-![References 16-20](figures/fig_novel_deliverable_03.png)
+![References 16-20](figures/fig_novel_deliverable_03.png){width=80%}
 
-![References 21-25](figures/fig_novel_deliverable_04.png)
+![References 21-25](figures/fig_novel_deliverable_04.png){width=80%}
 
 # Appendix B. Reproducibility
 

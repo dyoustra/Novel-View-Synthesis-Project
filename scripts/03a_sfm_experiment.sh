@@ -26,7 +26,8 @@ colmap -h 2>&1 | head -1 | grep -q "COLMAP 4" \
   || { echo "Needs COLMAP 4.x (activate the colmap4 env)"; exit 1; }
 
 mkdir -p "$OUT"
-[ -e "$OUT/baseline" ] || ln -sfn "$(cd colmap && pwd)" "$OUT/baseline"
+# Link the optional first-attempt model (scripts/03_run_colmap.sh) for comparison, if it exists.
+if [ -d colmap ] && [ ! -e "$OUT/baseline" ]; then ln -sfn "$(cd colmap && pwd)" "$OUT/baseline"; fi
 
 echo "== features + exhaustive matching (shared)"
 DB="$OUT/features.db"

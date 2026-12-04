@@ -15,7 +15,7 @@ SAM2_SHA="7e1596c0b6462eb1d1ba7e1492430fed95023598"
 GSPLAT_VER="1.5.3"    # proven: CUDA 13.0 / torch cu130 / GCC 13
 # Method B (wild-gaussians) runs via NerfBaselines from the `nb` env, not pinned
 # here — pin the nerfbaselines version in that env instead (README "Install" step 5).
-ZERONVS_SHA="main"    # ZeroNVS deferred (future work); unpinned until an actual run
+ZERONVS_SHA="5bfa135"  # commit used for the stage-07 sampling results
 
 clone_at() {  # url dir sha
   local url="$1" dir="$2" sha="$3"
@@ -40,15 +40,15 @@ clone_at "https://github.com/facebookresearch/sam2.git" "sam2" "$SAM2_SHA"
 pip install -e "$TP/sam2"
 mkdir -p "$TP/sam2/checkpoints"
 ( cd "$TP/sam2/checkpoints" && bash download_ckpts.sh ) || \
-  echo "WARN: SAM2 checkpoint download failed — fetch sam2.1_hiera_large.pt manually"
+  echo "WARN: SAM2 checkpoint download failed — fetch sam2_hiera_large.pt manually"
 
 # --- wild-gaussians (Method B): intentionally NOT installed here ---
 # It needs CUDA 11.8 / Py3.11 (incompatible with this CUDA-13 env) and ships as a
 # NerfBaselines method. It runs from the separate `nb` env via `--backend conda`,
 # which builds its isolated env automatically. See README "Install" step 5.
 
-# --- ZeroNVS (stretch baseline) ---
+# --- ZeroNVS (optional comparison) ---
 clone_at "https://github.com/kylesargent/ZeroNVS.git" "ZeroNVS" "$ZERONVS_SHA"
-echo "ZeroNVS cloned. Follow third_party/ZeroNVS/README for its conda env + weights."
+echo "ZeroNVS cloned. For its env + weights run scripts/setup_zeronvs.sh (optional)."
 
 echo "setup.sh complete."

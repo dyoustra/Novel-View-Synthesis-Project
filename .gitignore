@@ -24,3 +24,4 @@ web/public/data/
 web/.wrangler/
 !report/figures/pipeline_thumbs/*.png
 !report/figures/*.pdf
+!report/report.pdf
